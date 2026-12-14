@@ -118,6 +118,9 @@ void Outrun_boot(Outrun* self)
 void Outrun_tick(Outrun* self, bool tick_frame)
 {
     self->tick_frame = tick_frame;
+
+    if (self->game_state == GS_MUSIC)
+        OInputs_music_tick(&oinputs);
     
     if (tick_frame)
     {

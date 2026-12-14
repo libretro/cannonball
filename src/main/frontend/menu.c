@@ -456,7 +456,9 @@ static void Menu_draw_menu_options(Menu* self)
 
     { int i; for (i = 0; i < (int) self->menu_selected_num; i++)
     {
-        const char* s = self->menu_selected[i];
+        /* Keep the menu entry identifier separate from its display text. */
+        const char* s = self->menu_text[i][0]
+            ? self->menu_text[i] : self->menu_selected[i];
 
         /* Centre the menu option */
         x = 20 - (strlen(s) >> 1);
@@ -903,10 +905,16 @@ static void Menu_tick_menu(Menu* self)
 /* Set Current Menu */
 static void Menu_set_menu(Menu* self, const char** menu, uint8_t num)
 {
+    int i;
+
     self->menu_selected     = menu;
     self->menu_selected_num = num;
     self->cursor            = 0;
     self->is_text_menu      = (menu == self->menu_about);
+
+    /* Each menu owns its visible text. Do not retain labels from another menu. */
+    for (i = 0; i < (int)num; i++)
+        self->menu_text[i][0] = 0;
 }
 
 /* Refresh menu options with latest config data */
@@ -1060,7 +1068,7 @@ static void Menu_set_menu_text(Menu* self, const char* s1, const char* s2)
 {
     snprintf(self->menu_text[self->cursor], sizeof(self->menu_text[self->cursor]), "%s%s", s1, s2);
     self->menu_text[self->cursor][sizeof(self->menu_text[self->cursor]) - 1] = 0;
-    self->menu_selected[self->cursor] = self->menu_text[self->cursor];
+    /* Preserve menu_selected[] as stable command/entry identifiers. */
 }
 
 static void Menu_redefine_keyboard(Menu* self)

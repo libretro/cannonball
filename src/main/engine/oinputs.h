@@ -65,6 +65,7 @@ void OInputs_init(OInputs* self);
 
 void OInputs_tick(OInputs* self);
 void OInputs_menu_tick(OInputs* self);
+void OInputs_music_tick(OInputs* self);
 
 void OInputs_adjust_inputs(OInputs* self);
 

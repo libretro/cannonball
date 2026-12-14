@@ -1614,6 +1614,30 @@ void OFerrari_update_road_pos_interpolated(OFerrari* self)
         oinitengine.road_pos_rem = (uint8_t)(remainder % divisor);
     }
 
+    /* Faster Car can cross the goal's final road-position threshold between
+     * 30 Hz logic updates. Clamp the render-rate movement at the same 0x191
+     * endpoint used by BONUS_SEQ3, so the car cannot scroll past the goal
+     * sprites while waiting for the next logic update. */
+    if (config.engine.turbo &&
+        outrun.cannonball_mode != MODE_TTRIAL &&
+        outrun.game_state == GS_BONUS &&
+        obonus.bonus_control >= BONUS_SEQ0 &&
+        obonus.bonus_control <= BONUS_SEQ3)
+    {
+        const uint32_t goal_stop_pos = (uint32_t)0x191 << 16;
+        uint32_t road_pos_remaining = oroad.road_pos < goal_stop_pos
+            ? goal_stop_pos - oroad.road_pos : 0;
+
+        if (car_inc >= road_pos_remaining)
+        {
+            car_inc = road_pos_remaining;
+            self->car_ctrl_active = false;
+            oinitengine.car_increment = 0;
+            self->car_inc_old = 0;
+            oinitengine.road_pos_rem = 0;
+        }
+    }
+
     oroad.road_pos_change = car_inc;
     oroad.road_pos += car_inc;
 }

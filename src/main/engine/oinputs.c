@@ -266,14 +266,19 @@ uint8_t OInputs_do_credits(OInputs* self)
 /* Menu Selection Controls */
 /* ------------------------------------------------------------------------------------------------ */
 
-void OInputs_menu_tick(OInputs* self)
+static void OInputs_menu_tick_internal(OInputs* self, bool latch_direction)
 {
     int repeat_fps = config.fps < 60 ? config.fps : 60;
     bool repeat_tick = false;
 
-    self->menu_analog_l = false;
-    self->menu_analog_r = false;
-    self->menu_analog_select = false;
+    if (!latch_direction)
+    {
+        self->menu_analog_l = false;
+        self->menu_analog_r = false;
+        self->menu_analog_select = false;
+    }
+    else
+        self->menu_analog_select = false;
 
     if (self->menu_repeat_fps != (uint16_t)config.fps)
     {
@@ -294,6 +299,7 @@ void OInputs_menu_tick(OInputs* self)
         {
             self->delay1 = DELAY_RESET;
             self->menu_analog_l = true;
+            self->menu_analog_r = false;
         }
     }
     else
@@ -305,6 +311,7 @@ void OInputs_menu_tick(OInputs* self)
         {
             self->delay2 = DELAY_RESET;
             self->menu_analog_r = true;
+            self->menu_analog_l = false;
         }
     }
     else
@@ -320,6 +327,29 @@ void OInputs_menu_tick(OInputs* self)
     }
     else
         self->delay3 = DELAY_RESET;
+}
+
+void OInputs_menu_tick(OInputs* self)
+{
+    OInputs_menu_tick_internal(self, false);
+}
+
+/* The in-game radio is rendered at config.fps but consumes input at 30 Hz.
+ * Keep direction events pending until the music logic reads them. */
+void OInputs_music_tick(OInputs* self)
+{
+    /* Do not repeat the digitally simulated steering here: the radio already
+     * handles digital left/right presses directly. */
+    if (input.analog && input.gamepad)
+        OInputs_menu_tick_internal(self, true);
+    else
+    {
+        self->menu_analog_l = false;
+        self->menu_analog_r = false;
+        self->menu_analog_select = false;
+        self->delay1 = DELAY_RESET;
+        self->delay2 = DELAY_RESET;
+    }
 }
 
 bool OInputs_is_analog_l(OInputs* self)

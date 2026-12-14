@@ -121,6 +121,11 @@ void OMusic_enable(OMusic* self)
 
 void OMusic_disable(OMusic* self)
 {
+    /* Discard any pending analog menu events when leaving the radio screen. */
+    OInputs_is_analog_l(&oinputs);
+    OInputs_is_analog_r(&oinputs);
+    OInputs_is_analog_select(&oinputs);
+
     /* Disable block of sprites */
     { int i; for (i = self->entry_start; i < self->entry_start + 5; i++)
     {
@@ -348,9 +353,12 @@ static void OMusic_tick_original(OMusic* self, oentry* fm, oentry* dial, oentry*
 /* Enhanced Version of music selection with infinite tracks. */
 static void OMusic_tick_enhanced(OMusic* self, oentry* fm, oentry* dial, oentry* hand)
 {
-    if (Input_has_pressed(&input, LEFT) || OInputs_is_analog_l(&oinputs))
+    bool analog_left = OInputs_is_analog_l(&oinputs);
+    bool analog_right = OInputs_is_analog_r(&oinputs);
+
+    if (Input_has_pressed(&input, LEFT) || analog_left)
         if (--self->cursor_pos < 0) self->cursor_pos = self->total_tracks - 1;
-    if (Input_has_pressed(&input, RIGHT) || OInputs_is_analog_r(&oinputs))
+    if (Input_has_pressed(&input, RIGHT) || analog_right)
         if (++self->cursor_pos >= self->total_tracks) self->cursor_pos = 0;
 
     if (oinputs.steering_adjust + 0x80 <= 0x70)
