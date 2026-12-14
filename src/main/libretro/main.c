@@ -370,12 +370,32 @@ static void update_variables(bool startup)
    {
       unsigned int newval = 0;
 
-      if (strcmp(var.value, "Ultra Smooth (120)") == 0)
-         newval = 3;
+      if (strcmp(var.value, "Low (30)") == 0)
+         newval = 0;
       else if (strcmp(var.value, "Original (60/30)") == 0)
          newval = 1;
-      else if (strcmp(var.value, "Low (30)") == 0)
-         newval = 0;
+      else if (strcmp(var.value, "Smooth (60)") == 0)
+         newval = 2;
+      else if (strcmp(var.value, "Ultra Smooth (90)") == 0)
+         newval = 3;
+      else if (strcmp(var.value, "Ultra Smooth (120)") == 0)
+         newval = 4;
+      else if (strcmp(var.value, "Ultra Smooth (150)") == 0)
+         newval = 5;
+      else if (strcmp(var.value, "Ultra Smooth (180)") == 0)
+         newval = 6;
+      else if (strcmp(var.value, "Ultra Smooth (210)") == 0)
+         newval = 7;
+      else if (strcmp(var.value, "Ultra Smooth (240)") == 0)
+         newval = 8;
+      else if (strcmp(var.value, "Ultra Smooth (270)") == 0)
+         newval = 9;
+      else if (strcmp(var.value, "Ultra Smooth (300)") == 0)
+         newval = 10;
+      else if (strcmp(var.value, "Ultra Smooth (330)") == 0)
+         newval = 11;
+      else if (strcmp(var.value, "Ultra Smooth (360)") == 0)
+         newval = 12;
       else
          newval = 2;
 
@@ -1306,24 +1326,13 @@ void retro_run(void)
     cannonball_frame++;
 
 
-    switch (config.fps)
     {
-        case 60:
-            /* 60 fps
-             * Non-standard: tick every second frame */
-            cannonball_tick_frame = cannonball_frame & 1;
-            break;
-        case 120:
-            /* 120 fps
-             * Non-standard: tick every fourth frame */
-            cannonball_tick_frame = (cannonball_frame & 3) == 1;
-            break;
-        case 30:
-        default:
-            /* 30 fps
-             * Standard rate: tick every frame */
-            cannonball_tick_frame = true;
-            break;
+        int frame_divisor = config.fps / 30;
+        if (frame_divisor < 1)
+            frame_divisor = 1;
+        /* Run the original game-state machine at 30 Hz. Higher modes render
+         * additional interpolated frames between these simulation updates. */
+        cannonball_tick_frame = (cannonball_frame % frame_divisor) == 1 % frame_divisor;
     }
 
     process_events();

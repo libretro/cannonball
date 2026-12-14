@@ -51,6 +51,9 @@ typedef struct OInputs
     uint8_t acc_inc;
     uint8_t brake_inc;
     int delay1, delay2, delay3;
+    uint16_t menu_repeat_rem;
+    uint16_t menu_repeat_fps;
+    bool menu_analog_l, menu_analog_r, menu_analog_select;
     int16_t steering_old;
     int16_t steering_change;
     int16_t input_brake;
@@ -61,6 +64,7 @@ extern OInputs oinputs;
 void OInputs_init(OInputs* self);
 
 void OInputs_tick(OInputs* self);
+void OInputs_menu_tick(OInputs* self);
 
 void OInputs_adjust_inputs(OInputs* self);
 

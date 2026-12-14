@@ -39,6 +39,11 @@ void OInputs_init(OInputs* self)
     self->delay1      = 0;
     self->delay2      = 0;
     self->delay3      = 0;
+    self->menu_repeat_rem = 0;
+    self->menu_repeat_fps = (uint16_t)config.fps;
+    self->menu_analog_l = false;
+    self->menu_analog_r = false;
+    self->menu_analog_select = false;
 }
 
 void OInputs_tick(OInputs* self)
@@ -261,47 +266,79 @@ uint8_t OInputs_do_credits(OInputs* self)
 /* Menu Selection Controls */
 /* ------------------------------------------------------------------------------------------------ */
 
-bool OInputs_is_analog_l(OInputs* self)
+void OInputs_menu_tick(OInputs* self)
 {
+    int repeat_fps = config.fps < 60 ? config.fps : 60;
+    bool repeat_tick = false;
+
+    self->menu_analog_l = false;
+    self->menu_analog_r = false;
+    self->menu_analog_select = false;
+
+    if (self->menu_repeat_fps != (uint16_t)config.fps)
+    {
+        self->menu_repeat_rem = 0;
+        self->menu_repeat_fps = (uint16_t)config.fps;
+    }
+
+    self->menu_repeat_rem += (uint16_t)repeat_fps;
+    if (self->menu_repeat_rem >= config.fps)
+    {
+        self->menu_repeat_rem -= (uint16_t)config.fps;
+        repeat_tick = true;
+    }
+
     if (self->input_steering < STEERING_CENTRE - 0x10)
     {
-        if (--self->delay1 < 0)
+        if (repeat_tick && --self->delay1 < 0)
         {
             self->delay1 = DELAY_RESET;
-            return true;
+            self->menu_analog_l = true;
         }
     }
     else
         self->delay1 = DELAY_RESET;
-    return false;
-}
 
-bool OInputs_is_analog_r(OInputs* self)
-{
     if (self->input_steering > STEERING_CENTRE + 0x10)
     {
-        if (--self->delay2 < 0)
+        if (repeat_tick && --self->delay2 < 0)
         {
             self->delay2 = DELAY_RESET;
-            return true;
+            self->menu_analog_r = true;
         }
     }
     else
         self->delay2 = DELAY_RESET;
-    return false;
-}
 
-bool OInputs_is_analog_select(OInputs* self)
-{
     if (self->input_acc > 0x90)
     {
-        if (--self->delay3 < 0)
+        if (repeat_tick && --self->delay3 < 0)
         {
             self->delay3 = DELAY_RESET;
-            return true;
+            self->menu_analog_select = true;
         }
     }
     else
         self->delay3 = DELAY_RESET;
-    return false;
+}
+
+bool OInputs_is_analog_l(OInputs* self)
+{
+    bool pressed = self->menu_analog_l;
+    self->menu_analog_l = false;
+    return pressed;
+}
+
+bool OInputs_is_analog_r(OInputs* self)
+{
+    bool pressed = self->menu_analog_r;
+    self->menu_analog_r = false;
+    return pressed;
+}
+
+bool OInputs_is_analog_select(OInputs* self)
+{
+    bool pressed = self->menu_analog_select;
+    self->menu_analog_select = false;
+    return pressed;
 }

@@ -196,11 +196,15 @@ typedef struct Outrun
     bool service_mode;
     bool tick_frame;
     uint32_t tick_counter;
+    uint16_t vint_timer_phase;
+    uint16_t vint_timer_fps;
     int8_t game_state;
     adr_t adr;
     uint8_t attract_view;
     int16_t attract_counter;
     uint32_t car_inc_bak;
+    int16_t road_car_x_prev;
+    int16_t road_car_x_target;
     int8_t fork_chosen;
 } Outrun;
 

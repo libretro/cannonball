@@ -309,6 +309,8 @@ void Menu_init(Menu* self)
     Audio_clear_wav(&cannonball_audio);
 
     self->frame = 0;
+    self->horizon_scroll_rem = 0;
+    self->road_scroll_rem = 0;
     self->message_counter = 0;
 
     self->state = MENU_STATE_MENU;
@@ -316,6 +318,8 @@ void Menu_init(Menu* self)
 
 void Menu_tick(Menu* self)
 {
+    OInputs_menu_tick(&oinputs);
+
     switch (self->state)
     {
         case MENU_STATE_MENU:
@@ -370,10 +374,22 @@ static void Menu_tick_ui(Menu* self)
         OHud_blit_text_new(&ohud, 0, 1, self->msg, GREY);
     }
      
-    /* Shift horizon */
+    /* Shift horizon at the original 60 steps per second. */
     if (oroad.horizon_base > HORIZON_DEST)
     {
-        oroad.horizon_base -= 60 / (config.fps < 60 ? config.fps : 60);
+        int horizon_step = 0;
+        if (config.fps < 60)
+            horizon_step = 60 / config.fps;
+        else
+        {
+            self->horizon_scroll_rem += 60;
+            if (self->horizon_scroll_rem >= config.fps)
+            {
+                self->horizon_scroll_rem -= config.fps;
+                horizon_step = 1;
+            }
+        }
+        oroad.horizon_base -= horizon_step;
         if (oroad.horizon_base < HORIZON_DEST)
             oroad.horizon_base = HORIZON_DEST;
     }
@@ -383,7 +399,21 @@ static void Menu_tick_ui(Menu* self)
         uint32_t scroll_speed = (config.fps >= 60) ? config.menu.road_scroll_speed : config.menu.road_scroll_speed << 1;
 
         if (oinitengine.car_increment < scroll_speed << 16)
-            oinitengine.car_increment += (1 << 14);
+        {
+            int increment = 0;
+            if (config.fps < 60)
+                increment = 1 << 14;
+            else
+            {
+                self->road_scroll_rem += 60;
+                if (self->road_scroll_rem >= config.fps)
+                {
+                    self->road_scroll_rem -= config.fps;
+                    increment = 1 << 14;
+                }
+            }
+            oinitengine.car_increment += increment;
+        }
         if (oinitengine.car_increment > scroll_speed << 16)
             oinitengine.car_increment = scroll_speed << 16;
         { uint32_t result = 0x12F * (oinitengine.car_increment >> 16);
@@ -392,6 +422,8 @@ static void Menu_tick_ui(Menu* self)
         if (oroad.road_pos >> 16 > ROAD_END) /* loop to beginning of track data */
             oroad.road_pos = 0;
         OInitEngine_update_road(&oinitengine);
+        if (config.fps > 60)
+            OInitEngine_update_road_data(&oinitengine);
         OInitEngine_set_granular_position(&oinitengine);
         oroad.road_width_bak = oroad.road_width >> 16; 
         oroad.car_x_bak = -oroad.road_width_bak; 
@@ -400,8 +432,8 @@ static void Menu_tick_ui(Menu* self)
 
     /* Do Animations at 30 fps */
     if (config.fps == 30
-        || (config.fps == 60 && (self->frame & 1) == 0)
-        || (config.fps == 120 && (self->frame & 3) == 1))
+        || (self->frame % (config.fps / 30) ==
+            (config.fps == 60 ? 0 : 1 % (config.fps / 30))))
     {
         OLogo_tick(&ologo);
         OSprites_sprite_copy(&osprites);
@@ -638,7 +670,7 @@ static void Menu_tick_menu(Menu* self)
             else if (SELECTED(ENTRY_FPS))
             {
                 int fps_prev = config.fps;
-                if (++config.video.fps > 3)
+                if (++config.video.fps > 12)
                 {
                     config.video.fps = 0;
                 }
@@ -917,10 +949,19 @@ void Menu_refresh_menu(Menu* self)
                 Menu_set_menu_text(self, ENTRY_HIRES, config.video.hires ? "ON" : "OFF");
             else if (SELECTED(ENTRY_FPS))
             {
-                if (config.video.fps == 0)      s = "30 FPS";
-                else if (config.video.fps == 1) s = "ORIGINAL";
-                else if (config.video.fps == 2) s = "60 FPS";
-                else if (config.video.fps == 3) s = "120 FPS";
+                if (config.video.fps == 0)       s = "30 FPS";
+                else if (config.video.fps == 1)  s = "ORIGINAL";
+                else if (config.video.fps == 2)  s = "60 FPS";
+                else if (config.video.fps == 3)  s = "90 FPS";
+                else if (config.video.fps == 4)  s = "120 FPS";
+                else if (config.video.fps == 5)  s = "150 FPS";
+                else if (config.video.fps == 6)  s = "180 FPS";
+                else if (config.video.fps == 7)  s = "210 FPS";
+                else if (config.video.fps == 8)  s = "240 FPS";
+                else if (config.video.fps == 9)  s = "270 FPS";
+                else if (config.video.fps == 10) s = "300 FPS";
+                else if (config.video.fps == 11) s = "330 FPS";
+                else if (config.video.fps == 12) s = "360 FPS";
                 Menu_set_menu_text(self, ENTRY_FPS, s);
             }
             else if (SELECTED(ENTRY_SCANLINES))

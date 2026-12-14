@@ -33,6 +33,8 @@ typedef struct Menu
     struct TTrial* ttrial;
     uint8_t redef_state;
     uint32_t frame;
+    uint16_t horizon_scroll_rem;
+    uint16_t road_scroll_rem;
     int32_t message_counter;
     char msg[64];
     int16_t cursor;

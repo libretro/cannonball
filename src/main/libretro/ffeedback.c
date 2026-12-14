@@ -52,7 +52,7 @@ void forcefeedback_deactivate_rumble()
 
 void forcefeedback_update_rumble_interface()
 {
-    uint16_t frame_ticks = (config.fps == 120) ? 8 : 16;
+    uint16_t frame_ticks = (uint16_t)(960 / config.fps);
 
     if (!rumble.set_rumble_state || !rumble_active)
         return;

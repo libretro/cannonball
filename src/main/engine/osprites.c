@@ -907,10 +907,13 @@ void OSprites_move_sprite(OSprites* self, oentry* sprite, uint8_t shift)
     uint32_t addr = SPRITE_ZOOM_LOOKUP + (((sprite->z >> 16) << 2) | self->sprite_scroll_speed);
     uint32_t value = RomLoader_read32(&(roms.rom0), addr) >> shift;
 
-    if (config.tick_fps == 60)
-        value >>= 1;
-    else if (config.tick_fps == 120)
-        value >>= 2;
+    if (config.tick_fps > 30)
+    {
+        uint32_t divisor = (uint32_t)(config.tick_fps / 30);
+        uint32_t total = value + sprite->sprite_move_rem;
+        value = total / divisor;
+        sprite->sprite_move_rem = (uint8_t)(total % divisor);
+    }
 
     sprite->z += value;
 }

@@ -56,6 +56,15 @@ void OTraffic_init_stage1_traffic(OTraffic* self)
 {
     const uint8_t flags = TRAFFIC_SPRITE | TRAFFIC_RHS | ENABLE;
 
+    { uint8_t i; for (i = SPRITE_TRAFF1; i <= SPRITE_TRAFF8; i++)
+    {
+        osprites.jump_table[i].traffic_speed_rem = 0;
+        osprites.jump_table[i].traffic_lane_rem = 0;
+        osprites.jump_table[i].traffic_collision_latched = 0;
+        osprites.jump_table[i].sprite_move_rem = 0;
+        osprites.jump_table[i].traffic_z_rem = 0;
+    } }
+
     oentry* t = &osprites.jump_table[SPRITE_TRAFF1];
     t->function_holder = TRAFFIC_INIT;
     t->control        |= flags;
@@ -250,6 +259,11 @@ void OTraffic_spawn_car(OTraffic* self, oentry* sprite)
     /* hack//////////////////////////////////////////////////////////////////////////// */
 
     sprite->traffic_speed = self->traffic_speed_avg;
+    sprite->traffic_speed_rem = 0;
+    sprite->traffic_lane_rem = 0;
+    sprite->traffic_collision_latched = false;
+    sprite->sprite_move_rem = 0;
+    sprite->traffic_z_rem = 0;
 
     /* Randomize Type of traffic to spawn */
     spawn_index = (rnd >> 2) + 0x20;
@@ -264,14 +278,18 @@ void OTraffic_spawn_car(OTraffic* self, oentry* sprite)
 /* Source: 0x4DAA */static 
 void OTraffic_tick_spawned_sprite(OTraffic* self, oentry* sprite)
 {
+    /* Road-side changes are discrete and must retain their 30 Hz cadence.
+     * In particular, traffic_split toggles the side bit rather than setting it. */
     if (outrun.tick_frame)
     {
-        /* Force side of road when in bonus mode, or road splitting */
         if (self->bonus_lhs)
             sprite->control |= TRAFFIC_RHS;
         else if (self->traffic_split)
             sprite->control ^= TRAFFIC_RHS;
-    
+    }
+
+    if (outrun.tick_frame || config.fps > 60)
+    {
         /* Check for collision with player's car */
         OTraffic_check_collision(self, sprite);
 
@@ -345,7 +363,7 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
         return;
     }
 
-    if (outrun.tick_frame)
+    if (outrun.tick_frame || config.fps > 60)
     {
         int16_t x_diff;
         /* Check closeness bits and setup approproiate lane movement plan for traffic. */
@@ -363,6 +381,7 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             if (!traffic_proximity)
             {
                 sprite->traffic_speed = sprite->traffic_near_speed < 0x70 ? 0x70 : sprite->traffic_near_speed;
+                sprite->traffic_speed_rem = 0;
                 OTraffic_update_props(self, sprite);
                 return;
             }
@@ -386,7 +405,18 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             int16_t speed = sprite->traffic_orig_speed - sprite->traffic_speed;
             if (speed > 2) speed = 2;
             else if (speed < -2) speed = -2;
-            sprite->traffic_speed += speed;
+
+            if (config.fps > 60)
+            {
+                int divisor = config.fps / 30;
+                int16_t step;
+                sprite->traffic_speed_rem += (int8_t)speed;
+                step = sprite->traffic_speed_rem / divisor;
+                sprite->traffic_speed_rem -= (int8_t)(step * divisor);
+                sprite->traffic_speed += step;
+            }
+            else
+                sprite->traffic_speed += speed;
         }
 
         /* try_lane_change: */
@@ -397,14 +427,40 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             if (x_diff > 0)
             {
                 if ((sprite->traffic_proximity & BIT_0) == 0) /* Move Left if no traffic on LHS */
-                    sprite->xw1 += 4;
+                {
+                    if (config.fps > 60)
+                    {
+                        int divisor = config.fps / 30;
+                        int step;
+                        sprite->traffic_lane_rem += 4;
+                        step = sprite->traffic_lane_rem / divisor;
+                        sprite->traffic_lane_rem -= (int8_t)(step * divisor);
+                        sprite->xw1 += step;
+                    }
+                    else
+                        sprite->xw1 += 4;
+                }
             }
             else if (x_diff < 0)
             {
                 if ((sprite->traffic_proximity & BIT_1) == 0) /* Move Right if no traffic on RHS */
-                    sprite->xw1 -= 4;
+                {
+                    if (config.fps > 60)
+                    {
+                        int divisor = config.fps / 30;
+                        int step;
+                        sprite->traffic_lane_rem -= 4;
+                        step = sprite->traffic_lane_rem / divisor;
+                        sprite->traffic_lane_rem -= (int8_t)(step * divisor);
+                        sprite->xw1 += step;
+                    }
+                    else
+                        sprite->xw1 -= 4;
+                }
             }
         }
+        else
+            sprite->traffic_lane_rem = 0;
     }
     /* skip_lane_change: */
     OTraffic_update_props(self, sprite);
@@ -416,10 +472,13 @@ void OTraffic_update_props(OTraffic* self, oentry* sprite)
 {
     int32_t z_adjust = (((oinitengine.car_increment >> 16) - sprite->traffic_speed) * (sprite->z >> 16)) << 5;
 
-    if (config.tick_fps == 60)
-        z_adjust >>= 1;
-    else if (config.tick_fps == 120)
-        z_adjust >>= 2;
+    if (config.tick_fps > 30)
+    {
+        int divisor = config.tick_fps / 30;
+        int32_t total = z_adjust + sprite->traffic_z_rem;
+        z_adjust = total / divisor;
+        sprite->traffic_z_rem = total - z_adjust * divisor;
+    }
 
     sprite->z += z_adjust;
     
@@ -756,7 +815,7 @@ void OTraffic_check_collision(OTraffic* self, oentry* sprite)
     int16_t d0 = 0;
 
     /* Check for collision */
-    if (sprite->z >> 16 >= 0x1D8)
+    if (!sprite->traffic_collision_latched && sprite->z >> 16 >= 0x1D8)
     {
         int16_t w  = (sprite->width >> 1) + (sprite->width >> 3) + (sprite->width >> 4);
         int16_t x1 = sprite->x - w; /* d2 */
@@ -765,6 +824,7 @@ void OTraffic_check_collision(OTraffic* self, oentry* sprite)
         /* Check traffic is directly in front of player's car */
         if (x1 < 0 && x2 > 0)
         {
+            sprite->traffic_collision_latched = true;
             /* Set collision settings from property table */
             self->collision_mask = RomLoader_read8(roms.rom0p, outrun.adr.traffic_props + sprite->type + 5);
             d0 = (sprite->x < 0) ? -SKID_RESET : SKID_RESET;

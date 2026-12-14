@@ -46,6 +46,10 @@ typedef struct OInitEngine
     int16_t road_width_next;
     int16_t road_width_adj;
     int16_t granular_rem;
+    uint32_t granular_rem_120;
+    uint8_t road_pos_rem;
+    int8_t road_width_rem;
+    uint16_t road_width_speed;
     uint16_t pos_fine_old;
     int16_t road_width_orig;
     int16_t road_width_merge;
@@ -61,6 +65,8 @@ void OInitEngine_init_road_seg_master(OInitEngine* self);
 void OInitEngine_init_crash_bonus(OInitEngine* self);
 
 void OInitEngine_update_road(OInitEngine* self);
+
+void OInitEngine_update_road_data(OInitEngine* self);
 
 void OInitEngine_update_engine(OInitEngine* self);
 

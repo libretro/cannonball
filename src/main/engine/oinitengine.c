@@ -89,6 +89,10 @@ void OInitEngine_init(OInitEngine* self, int8_t level)
     self->road_width_adj         = 0;
     self->change_width           = 0;
     self->granular_rem           = 0;
+    self->granular_rem_120       = 0;
+    self->road_pos_rem           = 0;
+    self->road_width_rem         = 0;
+    self->road_width_speed       = 0;
     self->pos_fine_old           = 0;
     self->road_width_orig        = 0;
     self->road_width_merge       = 0;
@@ -168,8 +172,17 @@ void OInitEngine_init_road_seg_master(OInitEngine* self)
 
 void OInitEngine_update_road(OInitEngine* self)
 {
-    uint32_t addr;
     OInitEngine_check_road_split(self); /* Check/Process road split if necessary */
+    if (config.fps > 60)
+        self->road_width_speed = self->car_increment >> 16;
+    else
+        OInitEngine_update_road_data(self);
+}
+
+void OInitEngine_update_road_data(OInitEngine* self)
+{
+    uint32_t addr;
+    uint16_t speed = config.fps > 60 ? self->road_width_speed : self->car_increment >> 16;
     addr = 0;
     { uint16_t d0 = TrackLoader_read_width_height(&trackloader, &addr);
         int16_t segment_pos;
@@ -196,6 +209,7 @@ void OInitEngine_update_road(OInitEngine* self)
 
                 self->road_width_next = width;
                 self->road_width_adj  = change;
+                self->road_width_rem  = 0;
                 self->change_width = -1; /* Denote road width is changing */
             }
         }
@@ -204,9 +218,16 @@ void OInitEngine_update_road(OInitEngine* self)
 
     /* ROM:0000B8BC set_road_width     */
     /* Width of road is changing & car is moving */
-    if (self->change_width != 0 && self->car_increment >> 16 != 0)
+    if (self->change_width != 0 && speed != 0)
     {
-        int32_t d0 = ((self->car_increment >> 16) * self->road_width_adj) << 4;
+        int32_t d0 = ((speed * self->road_width_adj) << 4);
+        if (config.fps > 60)
+        {
+            int divisor = config.fps / 30;
+            int32_t adjusted = d0 + self->road_width_rem;
+            d0 = adjusted / divisor;
+            self->road_width_rem = (int8_t)(adjusted - d0 * divisor);
+        }
         oroad.road_width += d0; /* add long here */
         if (d0 > 0)
         {    
@@ -296,7 +317,8 @@ void OInitEngine_update_engine(OInitEngine* self)
     /* ------------------------------------------------------------------------ */
     /* Setup New Sprite Scroll Speed. Based On Granular Difference. */
     /* ------------------------------------------------------------------------ */
-    OInitEngine_set_granular_position(self);
+    if (config.fps <= 60)
+        OInitEngine_set_granular_position(self);
     OInitEngine_set_fine_position(self);
 
     /* Draw Speed & Hud Stuff */
@@ -901,17 +923,30 @@ void OInitEngine_set_granular_position(OInitEngine* self)
 {
     uint16_t car_inc16 = self->car_increment >> 16;
 
-    uint16_t result = car_inc16 / 0x40;
-    uint16_t rem = car_inc16 % 0x40;
-
-    self->granular_rem += rem;
-    /* When the overall counter overflows past 0x40, we must carry a 1 to the unsigned divide :) */
-    if (self->granular_rem >= 0x40)
+    if (config.fps > 60)
     {
-        self->granular_rem -= 0x40;
-        result++;
+        /* Preserve the legacy 90-calls-per-second average while distributing
+         * the scroll over every rendered frame at any supported high rate. */
+        uint32_t divisor = (uint32_t)64 * (uint32_t)config.fps;
+        uint32_t result = (uint32_t)car_inc16 * 90 + self->granular_rem_120;
+        uint32_t step = result / divisor;
+        self->granular_rem_120 = (uint16_t)(result - step * divisor);
+        oroad.pos_fine += step;
     }
-    oroad.pos_fine += result;
+    else
+    {
+        uint16_t result = car_inc16 / 0x40;
+        uint16_t rem = car_inc16 % 0x40;
+
+        self->granular_rem += rem;
+        /* When the overall counter overflows past 0x40, carry 1 to the divide. */
+        if (self->granular_rem >= 0x40)
+        {
+            self->granular_rem -= 0x40;
+            result++;
+        }
+        oroad.pos_fine += result;
+    }
 }
 
 void OInitEngine_set_fine_position(OInitEngine* self)

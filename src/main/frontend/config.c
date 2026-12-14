@@ -251,21 +251,35 @@ bool Config_clear_scores(Config* self)
 void Config_set_fps(Config* self, int fps)
 {
     self->video.fps = fps;
-    /* Set core FPS to 30fps, 60fps or 120fps */
-    if (self->video.fps == 0)
-        self->fps = 30;
-    else if (self->video.fps == 3)
-        self->fps = 120;
-    else
-        self->fps = 60;
-    
-    /* Original game ticks sprites at 30fps but background scroll at 60fps */
-    if (self->video.fps == 3)
-        self->tick_fps = 120;
-    else if (self->video.fps < 2)
+    /* Keep the option order consistent with the frontend menus. */
+    switch (self->video.fps)
+    {
+        case 0:  self->fps = 30;  break;
+        case 1:  self->fps = 60;  break; /* Original 60/30 */
+        case 2:  self->fps = 60;  break; /* Smooth 60 */
+        case 3:  self->fps = 90;  break;
+        case 4:  self->fps = 120; break;
+        case 5:  self->fps = 150; break;
+        case 6:  self->fps = 180; break;
+        case 7:  self->fps = 210; break;
+        case 8:  self->fps = 240; break;
+        case 9:  self->fps = 270; break;
+        case 10: self->fps = 300; break;
+        case 11: self->fps = 330; break;
+        case 12: self->fps = 360; break;
+        default:
+            self->video.fps = 2;
+            self->fps = 60;
+            break;
+    }
+
+    /* Simulation cadence remains 30 Hz for the interpolated high-rate modes. */
+    if (self->video.fps == 0 || self->video.fps == 1)
         self->tick_fps = 30;
-    else
+    else if (self->video.fps == 2)
         self->tick_fps = 60;
+    else
+        self->tick_fps = self->fps;
 
     if (config.sound.enabled)
         Audio_stop_audio(&cannonball_audio);

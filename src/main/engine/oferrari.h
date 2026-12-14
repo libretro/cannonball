@@ -163,6 +163,8 @@ void OFerrari_draw_shadow(OFerrari* self);
 
 void OFerrari_move(OFerrari* self);
 
+void OFerrari_update_road_pos_interpolated(OFerrari* self);
+
 void OFerrari_do_sound_score_slip(OFerrari* self);
 
 void OFerrari_shake(OFerrari* self);

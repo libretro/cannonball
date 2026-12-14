@@ -157,6 +157,13 @@ typedef struct oentry
     /* +3A [Word] Passenger Props (Passenger Sprites Only) */
     int16_t pass_props;
 
+    /* Fractional traffic-speed recovery used by the 120 Hz update. */
+    int8_t traffic_speed_rem;
+    int8_t traffic_lane_rem;
+    uint8_t traffic_collision_latched;
+    uint8_t sprite_move_rem;
+    int32_t traffic_z_rem;
+
 	/* Initalize to default values */
 } oentry;
 
@@ -183,6 +190,10 @@ static INLINE void oentry_init(oentry* self, uint8_t i)
     self->xw1 = 0;
     self->z = 0;
     self->traffic_speed = 0;
+    self->traffic_speed_rem = 0;
+    self->traffic_lane_rem = 0;
+    self->sprite_move_rem = 0;
+    self->traffic_z_rem = 0;
     self->type = 0;
     self->xw2 = 0;
     self->traffic_proximity = 0;
@@ -191,6 +202,7 @@ static INLINE void oentry_init(oentry* self, uint8_t i)
     self->traffic_near_speed = 0;
     self->yw = 0;
     self->pass_props = 0;
+    self->traffic_collision_latched = 0;
 }
 
 #ifdef __cplusplus

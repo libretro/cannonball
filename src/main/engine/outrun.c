@@ -85,6 +85,8 @@ void Outrun_init(Outrun* self)
     Video_clear_text_ram(&video);
 
     self->tick_counter = 0;
+    self->vint_timer_phase = 0;
+    self->vint_timer_fps = (uint16_t)config.fps;
 
     if (config.controls.haptic)
         OOutputs_set_mode(self->outputs, MODE_FFEEDBACK);
@@ -107,6 +109,8 @@ void Outrun_boot(Outrun* self)
     OStats_init(&ostats, self->cannonball_mode == MODE_TTRIAL);
     Outrun_init_jump_table(self);
     OInitEngine_init(&oinitengine, self->cannonball_mode == MODE_TTRIAL ? self->ttrial.level : 0);
+    self->road_car_x_prev = oroad.car_x_bak;
+    self->road_car_x_target = oroad.car_x_bak;
     OSoundInt_init(&osoundint);
     outils_reset_random_seed(); /* Ensure we match the genuine boot up of the original game each time */
 }
@@ -154,9 +158,18 @@ void Outrun_tick(Outrun* self, bool tick_frame)
     {
         if (tick_frame)
         {
+            self->road_car_x_prev = oroad.car_x_bak;
             Outrun_jump_table(self);
-            ORoad_tick(&oroad);
+            self->road_car_x_target = oroad.car_x_bak;
         }
+        {
+            int phase = cannonball_frame & 1;
+            if (phase == 0)
+                phase = 2;
+            oroad.car_x_bak = self->road_car_x_prev +
+                ((self->road_car_x_target - self->road_car_x_prev) * phase) / 2;
+        }
+        ORoad_tick(&oroad);
         Outrun_vint(self);
     }
     /* 60 FPS. Smooth Mode.  */
@@ -164,7 +177,30 @@ void Outrun_tick(Outrun* self, bool tick_frame)
     /* Updates V-Blank 1/1 frames */
     else
     {
+        if (config.fps > 30 && tick_frame)
+            self->road_car_x_prev = oroad.car_x_bak;
+
         Outrun_jump_table(self);
+        if (config.fps > 30)
+        {
+            int frame_divisor = config.fps / 30;
+            int phase = cannonball_frame % frame_divisor;
+
+            if (config.fps > 60)
+            {
+                OFerrari_update_road_pos_interpolated(&oferrari);
+                OInitEngine_update_road_data(&oinitengine);
+            }
+
+            /* Keep collision/gameplay coordinates at their original cadence
+             * while interpolating the visible road offset at the render rate. */
+            if (tick_frame)
+                self->road_car_x_target = oroad.car_x_bak;
+            if (phase == 0)
+                phase = frame_divisor;
+            oroad.car_x_bak = self->road_car_x_prev +
+                ((self->road_car_x_target - self->road_car_x_prev) * phase) / frame_divisor;
+        }
         ORoad_tick(&oroad);
         Outrun_vint(self);
     }
@@ -188,19 +224,37 @@ void Outrun_vint(Outrun* self)
     OTiles_write_tilemap_hw(&otiles);
     OSprites_update_sprites(&osprites);
     OTiles_update_tilemaps(&otiles, self->cannonball_mode == MODE_ORIGINAL ? ostats.cur_stage : 0);
-    /* The engine assumes this block runs at the hardware v-blank rate of 60Hz. */
-    /* At 120 FPS Outrun_vint() is called once per frame (120Hz), so halve it here. */
-    /* Running set_granular_position() at 120Hz advances oroad.pos_fine twice as */
-    /* fast as OSprites_sprite_control() can pump out level objects, which silently */
-    /* drops sprites - including checkpoint signs - from the tail of a scenery */
-    /* segment, and makes OStats_do_timers() count at double rate. */
-    if (config.fps < 120 || (cannonball_frame & 1))
+    /* At high refresh rates, keep road/sprite scrolling in step with the
+     * renderer while fractional accumulation preserves average speed. */
+    if (config.fps > 60)
+        OInitEngine_set_granular_position(&oinitengine);
+
+    /* Timer and palette routines retain their original 60 Hz cadence. */
+    if (outrun.vint_timer_fps != config.fps)
+    {
+        outrun.vint_timer_phase = 0;
+        outrun.vint_timer_fps = (uint16_t)config.fps;
+    }
+    if (config.fps <= 60)
     {
         OPalette_cycle_sky_palette(&opalette);
         OPalette_fade_palette(&opalette);
         OStats_do_timers(&ostats);
         if (self->cannonball_mode != MODE_TTRIAL) OHud_draw_timer1(&ohud, ostats.time_counter);
-        OInitEngine_set_granular_position(&oinitengine);
+        if (config.fps <= 60)
+            OInitEngine_set_granular_position(&oinitengine);
+    }
+    else
+    {
+        outrun.vint_timer_phase += 60;
+        if (outrun.vint_timer_phase >= config.fps)
+        {
+            outrun.vint_timer_phase -= config.fps;
+            OPalette_cycle_sky_palette(&opalette);
+            OPalette_fade_palette(&opalette);
+            OStats_do_timers(&ostats);
+            if (self->cannonball_mode != MODE_TTRIAL) OHud_draw_timer1(&ohud, ostats.time_counter);
+        }
     }
 }
 
@@ -265,7 +319,8 @@ static void Outrun_jump_table(Outrun* self)
             if (self->tick_frame) Outrun_check_freeplay_start(self);
         
         default:
-            if (self->tick_frame) OSprites_tick(&osprites);                /* Address #3 Jump_SetupSprites */
+            if (self->tick_frame || config.fps > 60)
+                OSprites_tick(&osprites);                /* Address #3 Jump_SetupSprites */
             OLevelObjs_do_sprite_routine(&olevelobjs);                 /* replaces calling each sprite individually */
             if (!config.engine.disable_traffic)
                 OTraffic_tick(&otraffic);                            /* Spawn & Tick Traffic */
@@ -582,6 +637,9 @@ static void Outrun_main_switch(Outrun* self)
             break;
     }
 
+    /* Keep the road-split and checkpoint state machine running at the
+     * original 30 Hz logic rate. In 120 Hz mode, road geometry itself is
+     * updated separately from Outrun_tick(). */
     OInitEngine_update_road(&oinitengine);
     OInitEngine_update_engine(&oinitengine);
 

@@ -192,10 +192,12 @@ void OFerrari_tick(OFerrari* self)
             break;
 
         case FERRARI_LOGIC:
-            if (self->spr_ferrari->control & ENABLE) 
+            if (self->spr_ferrari->control & ENABLE)
             {
                 if (outrun.tick_frame)
                     OFerrari_logic(self);
+                else if (config.fps > 60 && outrun.game_state >= GS_START1 && outrun.game_state <= GS_INGAME)
+                    OFerrari_setup_ferrari_sprite(self);
                 else
                     OFerrari_draw_sprite(self, self->spr_ferrari);
             }
@@ -1162,7 +1164,8 @@ void OFerrari_move(OFerrari* self)
          } }} /* end crash if/else block */
         
         /* move_car_rev: */
-        OFerrari_update_road_pos(self);
+        if (config.fps <= 60)
+            OFerrari_update_road_pos(self);
         OHud_draw_rev_counter(&ohud);
     } /* end car_ctrl_active */
 
@@ -1567,8 +1570,8 @@ void OFerrari_convert_revs_speed(OFerrari* self, int32_t new_torque, int32_t*d2)
 
 /* Update road_pos, taking road_curve into account */
 /* */
-/* Source: 0x6ABA */static 
-void OFerrari_update_road_pos(OFerrari* self)
+/* Source: 0x6ABA */
+static uint32_t OFerrari_get_road_pos_increment(void)
 {
     uint32_t car_inc = CAR_BASE_INC;
 
@@ -1576,16 +1579,41 @@ void OFerrari_update_road_pos(OFerrari* self)
     if (oinitengine.road_type > ROAD_STRAIGHT)
     {
         int32_t x = oinitengine.car_x_pos;
-        
+
         if (oinitengine.road_type == ROAD_RIGHT)
             x = -x;
 
         x = (x / 0x28) + oinitengine.road_curve;
-
         car_inc = (car_inc * x) / oinitengine.road_curve;
     }
 
-    car_inc *= oinitengine.car_increment >> 16;
+    return car_inc * (oinitengine.car_increment >> 16);
+}
+
+static void OFerrari_update_road_pos(OFerrari* self)
+{
+    uint32_t car_inc = OFerrari_get_road_pos_increment();
+    oroad.road_pos_change = car_inc;
+    oroad.road_pos += car_inc;
+}
+
+void OFerrari_update_road_pos_interpolated(OFerrari* self)
+{
+    uint32_t car_inc;
+    uint32_t remainder;
+
+    if (!self->car_ctrl_active)
+        return;
+
+    {
+        uint32_t divisor = (uint32_t)(config.fps / 30);
+        uint32_t total = car_inc = OFerrari_get_road_pos_increment();
+        remainder = oinitengine.road_pos_rem + (total % divisor);
+        car_inc = total / divisor;
+        car_inc += remainder / divisor;
+        oinitengine.road_pos_rem = (uint8_t)(remainder % divisor);
+    }
+
     oroad.road_pos_change = car_inc;
     oroad.road_pos += car_inc;
 }
