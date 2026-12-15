@@ -414,3 +414,11 @@ void Video_refresh_palette(Video* self, uint32_t palAddr)
     self->rgb[palAddr + (S16_PALETTE_ENTRIES * 2)] =
         CURRENT_RGB();
  }}
+
+/* Rebuild the whole RGB table from palette RAM (after a save state load) */
+void Video_refresh_all_palette(Video* self)
+{
+    uint32_t adr;
+    for (adr = 0; adr < S16_PALETTE_ENTRIES * 2; adr += 2)
+        Video_refresh_palette(self, adr);
+}

@@ -33,44 +33,44 @@ static void YM2151_advance(YM2151* self);
 #define log std::log
 #endif
 
-signed int     chanout[8];
-signed int     m2,c1,c2;            /* Phase Modulation input for operators 2,3,4  */
-signed int     mem;                 /* one sample delay memory */
+static signed int     chanout[8];
+static signed int     m2,c1,c2;            /* Phase Modulation input for operators 2,3,4  */
+static signed int     mem;                 /* one sample delay memory */
 
-YM2151Operator oper[32];            /* the 32 operators */
+static YM2151Operator oper[32];            /* the 32 operators */
 
-uint32_t       pan[16];             /* channels output masks (0xffffffff = enable) */
+static uint32_t       pan[16];             /* channels output masks (0xffffffff = enable) */
 
-uint32_t       eg_cnt;              /* global envelope generator counter */
-uint32_t       eg_timer;            /* global envelope generator counter works at frequency = chipclock/64/3 */
-uint32_t       eg_timer_add;        /* step of eg_timer */
-uint32_t       eg_timer_overflow;   /* envelope generator timer overlfows every 3 samples (on real chip) */
+static uint32_t       eg_cnt;              /* global envelope generator counter */
+static uint32_t       eg_timer;            /* global envelope generator counter works at frequency = chipclock/64/3 */
+static uint32_t       eg_timer_add;        /* step of eg_timer */
+static uint32_t       eg_timer_overflow;   /* envelope generator timer overlfows every 3 samples (on real chip) */
 
-uint32_t       lfo_phase;           /* accumulated LFO phase (0 to 255) */
-uint32_t       lfo_timer;           /* LFO timer                        */
-uint32_t       lfo_timer_add;       /* step of lfo_timer                */
-uint32_t       lfo_overflow;        /* LFO generates new output when lfo_timer reaches this value */
-uint32_t       lfo_counter;         /* LFO phase increment counter      */
-uint32_t       lfo_counter_add;     /* step of lfo_counter              */
-uint8_t        lfo_wsel;            /* LFO waveform (0-saw, 1-square, 2-triangle, 3-random noise) */
-uint8_t        amd;                 /* LFO Amplitude Modulation Depth   */
-int8_t         pmd;                 /* LFO Phase Modulation Depth       */
-uint32_t       lfa;                 /* LFO current AM output            */
-int32_t        lfp;                 /* LFO current PM output            */
+static uint32_t       lfo_phase;           /* accumulated LFO phase (0 to 255) */
+static uint32_t       lfo_timer;           /* LFO timer                        */
+static uint32_t       lfo_timer_add;       /* step of lfo_timer                */
+static uint32_t       lfo_overflow;        /* LFO generates new output when lfo_timer reaches this value */
+static uint32_t       lfo_counter;         /* LFO phase increment counter      */
+static uint32_t       lfo_counter_add;     /* step of lfo_counter              */
+static uint8_t        lfo_wsel;            /* LFO waveform (0-saw, 1-square, 2-triangle, 3-random noise) */
+static uint8_t        amd;                 /* LFO Amplitude Modulation Depth   */
+static int8_t         pmd;                 /* LFO Phase Modulation Depth       */
+static uint32_t       lfa;                 /* LFO current AM output            */
+static int32_t        lfp;                 /* LFO current PM output            */
 
-uint8_t        test;                /* TEST register */
-uint8_t        ct;                  /* output control pins (bit1-CT2, bit0-CT1) */
+static uint8_t        test;                /* TEST register */
+static uint8_t        ct;                  /* output control pins (bit1-CT2, bit0-CT1) */
 
-uint32_t       noise;               /* noise enable/period register (bit 7 - noise enable, bits 4-0 - noise period */
-uint32_t       noise_rng;           /* 17 bit noise shift register */
-uint32_t       noise_p;             /* current noise 'phase'*/
-uint32_t       noise_f;             /* current noise period */
+static uint32_t       noise;               /* noise enable/period register (bit 7 - noise enable, bits 4-0 - noise period */
+static uint32_t       noise_rng;           /* 17 bit noise shift register */
+static uint32_t       noise_p;             /* current noise 'phase'*/
+static uint32_t       noise_f;             /* current noise period */
 
-uint32_t       csm_req;             /* CSM  KEY ON / KEY OFF sequence request */
+static uint32_t       csm_req;             /* CSM  KEY ON / KEY OFF sequence request */
 
-uint32_t       irq_enable;          /* IRQ enable for timer B (bit 3) and timer A (bit 2); bit 7 - CSM mode (keyon to all slots, everytime timer A overflows) */
-uint32_t       status;              /* chip status (BUSY, IRQ Flags) */
-uint8_t        connects[8];         /* channels connections */
+static uint32_t       irq_enable;          /* IRQ enable for timer B (bit 3) and timer A (bit 2); bit 7 - CSM mode (keyon to all slots, everytime timer A overflows) */
+static uint32_t       status;              /* chip status (BUSY, IRQ Flags) */
+static uint8_t        connects[8];         /* channels connections */
 
 #ifdef USE_MAME_TIMERS
 /* ASG 980324 -- added for tracking timers */
@@ -80,17 +80,17 @@ uint8_t        connects[8];         /* channels connections */
     attotime   timer_B_time[256];   /* timer B times for MAME */
     int        irqlinestate;
 #else
-    uint8_t    tim_A;               /* timer A enable (0-disabled) */
-    uint8_t    tim_B;               /* timer B enable (0-disabled) */
-    int32_t    tim_A_val;           /* current value of timer A */
-    int32_t    tim_B_val;           /* current value of timer B */
-    uint32_t   tim_A_tab[1024];     /* timer A deltas */
-    uint32_t   tim_B_tab[256];      /* timer B deltas */
+    static uint8_t    tim_A;               /* timer A enable (0-disabled) */
+    static uint8_t    tim_B;               /* timer B enable (0-disabled) */
+    static int32_t    tim_A_val;           /* current value of timer A */
+    static int32_t    tim_B_val;           /* current value of timer B */
+    static uint32_t   tim_A_tab[1024];     /* timer A deltas */
+    static uint32_t   tim_B_tab[256];      /* timer B deltas */
 #endif
-uint32_t       timer_A_index;       /* timer A index */
-uint32_t       timer_B_index;       /* timer B index */
-uint32_t       timer_A_index_old;   /* timer A previous index */
-uint32_t       timer_B_index_old;   /* timer B previous index */
+static uint32_t       timer_A_index;       /* timer A index */
+static uint32_t       timer_B_index;       /* timer B index */
+static uint32_t       timer_A_index_old;   /* timer A previous index */
+static uint32_t       timer_B_index_old;   /* timer B previous index */
 
 /*  Frequency-deltas to get the closest frequency possible.
 *   There are 11 octaves because of DT2 (max 950 cents over base frequency)
@@ -108,14 +108,14 @@ uint32_t       timer_B_index_old;   /* timer B previous index */
 *              9       note code + DT2 + LFO PM
 *              10      note code + DT2 + LFO PM
 */
-uint32_t       freq[11*768];        /* 11 octaves, 768 'cents' per octave */
+static uint32_t       freq[11*768];        /* 11 octaves, 768 'cents' per octave */
 
 /*  Frequency deltas for DT1. These deltas alter operator frequency
 *   after it has been taken from frequency-deltas table.
 */
-int32_t        dt1_freq[8*32];      /* 8 DT1 levels, 32 KC values */
+static int32_t        dt1_freq[8*32];      /* 8 DT1 levels, 32 KC values */
 
-uint32_t       noise_tab[32];       /* 17bit Noise Generator periods */
+static uint32_t       noise_tab[32];       /* 17bit Noise Generator periods */
 
 
 #ifndef M_PI
@@ -2053,5 +2053,78 @@ void YM2151_stream_update(YM2151* self)
         }
 #endif
         YM2151_advance(self);
+    }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Save states. The chip's registers and running state, not the tables built */
+/* at init. Operator routing pointers are stored as ids. */
+/* ------------------------------------------------------------------------- */
+
+static uint8_t YM2151_connect_id(const signed int* p)
+{
+    int i;
+    if (!p)        return 0;
+    if (p == &c1)  return 1;
+    if (p == &c2)  return 2;
+    if (p == &m2)  return 3;
+    if (p == &mem) return 4;
+    for (i = 0; i < 8; i++)
+        if (p == &chanout[i]) return (uint8_t)(5 + i);
+    return 0xFF;
+}
+
+static signed int* YM2151_connect_ptr(uint8_t id)
+{
+    switch (id)
+    {
+        case 1: return &c1;
+        case 2: return &c2;
+        case 3: return &m2;
+        case 4: return &mem;
+    }
+    if (id >= 5 && id < 13)
+        return &chanout[id - 5];
+    return NULL;
+}
+
+#define YM2151_STATE_FIELDS(X) \
+    X(chanout) X(m2) X(c1) X(c2) X(mem) X(oper) X(pan) \
+    X(eg_cnt) X(eg_timer) X(eg_timer_add) X(eg_timer_overflow) \
+    X(lfo_phase) X(lfo_timer) X(lfo_timer_add) X(lfo_overflow) \
+    X(lfo_counter) X(lfo_counter_add) X(lfo_wsel) X(amd) X(pmd) X(lfa) X(lfp) \
+    X(test) X(ct) X(noise) X(noise_rng) X(noise_p) X(noise_f) \
+    X(csm_req) X(irq_enable) X(status) X(connects) \
+    X(tim_A) X(tim_B) X(tim_A_val) X(tim_B_val) \
+    X(timer_A_index) X(timer_B_index) X(timer_A_index_old) X(timer_B_index_old)
+
+#define YM2151_STATE_SIZE_OF(v) + sizeof(v)
+#define YM2151_STATE_SAVE(v) memcpy(dst, &(v), sizeof(v)); dst += sizeof(v);
+#define YM2151_STATE_LOAD(v) memcpy(&(v), src, sizeof(v)); src += sizeof(v);
+
+size_t YM2151_state_size(void)
+{
+    return (size_t)(0 YM2151_STATE_FIELDS(YM2151_STATE_SIZE_OF)) + 32 * 2;
+}
+
+void YM2151_state_save(uint8_t* dst)
+{
+    int i;
+    YM2151_STATE_FIELDS(YM2151_STATE_SAVE)
+    for (i = 0; i < 32; i++)
+    {
+        *dst++ = YM2151_connect_id(oper[i].connects);
+        *dst++ = YM2151_connect_id(oper[i].mem_connect);
+    }
+}
+
+void YM2151_state_load(const uint8_t* src)
+{
+    int i;
+    YM2151_STATE_FIELDS(YM2151_STATE_LOAD)
+    for (i = 0; i < 32; i++)
+    {
+        oper[i].connects    = YM2151_connect_ptr(*src++);
+        oper[i].mem_connect = YM2151_connect_ptr(*src++);
     }
 }

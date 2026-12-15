@@ -47,6 +47,11 @@ uint32_t outils_entropy_get(void)
     return outils_entropy;
 }
 
+void outils_entropy_set(uint32_t value)
+{
+    outils_entropy = value ? value : 0x2A6D365A; /* xorshift needs non-zero */
+}
+
 void outils_reset_random_seed()
 {
     rnd_seed = 0;

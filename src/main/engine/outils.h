@@ -26,6 +26,7 @@ uint32_t outils_random_seed_get(void);
  * the same at every frame rate. */
 void outils_entropy_tick(void);
 uint32_t outils_entropy_get(void);
+void outils_entropy_set(uint32_t value);
 void outils_random_seed_set(uint32_t seed);
 int32_t outils_isqrt(int32_t);
 uint16_t outils_convert16_dechex(uint16_t);

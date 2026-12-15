@@ -93,6 +93,7 @@ void Video_write_pal16(Video* self, uint32_t*, const uint16_t);
 
 void Video_write_pal32_a(Video* self, uint32_t*, const uint32_t);
 
+void Video_refresh_all_palette(Video* self);
 void Video_write_pal32(Video* self, uint32_t, const uint32_t);
 
 uint8_t Video_read_pal8(Video* self, uint32_t);

@@ -42,7 +42,17 @@ update per `config.fps`), so any rate works, including non-multiples of 30.
 - A predicted frame must not change the game: no scenery or traffic
   spawning, no sounds, no input, no palette or tilemap setup. Anything it
   writes must be in `outrun_hifps_state`, or be scratch that is filled before
-  it is read. A new engine global means a new entry there.
+  it is read. A new engine global means a new entry there, and in the save
+  states.
+
+## Save states
+
+`src/main/libretro/savestate.c` walks the machine state once for size, save
+and load: game RAM, video RAM and the sound chips, not data decoded from the
+ROMs. Pointers are stored as indices so a state loads in another session.
+Saving above 60 fps stores the last logic update, not a prediction. Test a
+change by saving in one process and loading in a fresh one, and by saving and
+loading every frame: the run must not change.
 
 ## Arcade behaviour
 

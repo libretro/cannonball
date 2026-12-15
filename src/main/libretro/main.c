@@ -27,6 +27,7 @@
 #include "../setup.h"
 #include "../engine/outrun.h"
 #include "../engine/outils.h"
+#include "savestate.h"
 #include "../engine/oinputs.h"
 #include "../engine/ooutputs.h"
 #include "../engine/omusic.h"
@@ -914,18 +915,25 @@ void retro_set_controller_port_device(unsigned port, unsigned device) {
     (void) device;
 }
 
-size_t retro_serialize_size(void) {
-   return 0;
+size_t retro_serialize_size(void)
+{
+   return savestate_size();
 }
 
 bool retro_serialize(void *data, size_t size)
 {
-   return false;
+   return savestate_save(data, size);
 }
 
 bool retro_unserialize(const void *data, size_t size)
 {
-   return false;
+   if (!savestate_load(data, size))
+      return false;
+   /* The tick phase is the loaded one, at this session's frame rate */
+   cannonball_tick_fps = config.fps;
+   if (cannonball_tick_acc < 0 || cannonball_tick_acc >= config.fps)
+      cannonball_tick_acc = 0;
+   return true;
 }
 
 void retro_cheat_reset(void) {}

@@ -16,6 +16,7 @@ extern "C" {
 #endif
 
 
+#include <stddef.h>
 #include <stdint.h>
 #include "romloader.h"
 #include "hwaudio/soundchip.h"
@@ -93,6 +94,11 @@ void YM2151_stream_update(YM2151* self);
 void YM2151_write_reg(YM2151* self, int r, int v);
 
 int YM2151_read_status(YM2151* self);
+
+/* Save states: the chip state, not its lookup tables */
+size_t YM2151_state_size(void);
+void YM2151_state_save(uint8_t* dst);
+void YM2151_state_load(const uint8_t* src);
 
 #ifdef __cplusplus
 }

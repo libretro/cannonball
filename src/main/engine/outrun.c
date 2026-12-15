@@ -111,6 +111,32 @@ uint16_t Outrun_predict_speed(void)
     return (uint16_t)(speed < 0 ? 0 : speed);
 }
 
+static void Outrun_hifps_save(void);
+static void Outrun_hifps_restore(void);
+
+/* Save states hold a logic update, never a prediction: put the last update */
+/* back before saving. Returns whether there has been an update to predict */
+/* from (not before the first one after the game starts). */
+bool Outrun_hifps_state_settle(void)
+{
+    if (outrun_hifps_predicted)
+    {
+        Outrun_hifps_restore();
+        outrun_hifps_predicted = false;
+    }
+    return outrun_hifps_saved_valid;
+}
+
+/* A loaded save state is a logic update: predict from it straight away, */
+/* unless it was saved before the first one */
+void Outrun_hifps_state_loaded(bool has_update)
+{
+    outrun_hifps_predicted   = false;
+    outrun_hifps_saved_valid = false;
+    if (has_update && config.fps > 60)
+        Outrun_hifps_save();
+}
+
 int32_t Outrun_predict_share(int32_t per_update)
 {
     return (int32_t)(((int64_t)per_update * cannonball_tick_acc) / config.fps);

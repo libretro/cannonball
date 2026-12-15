@@ -223,6 +223,10 @@ void Outrun_tick(Outrun* self, bool tick_frame);
 /* On a predicted frame above 60 fps: the part of a per-update (30 Hz)
  * quantity that has elapsed since the last logic update. */
 int32_t Outrun_predict_share(int32_t per_update);
+
+/* Save states above 60 fps */
+bool Outrun_hifps_state_settle(void);
+void Outrun_hifps_state_loaded(bool has_update);
 uint16_t Outrun_predict_speed(void);
 
 void Outrun_vint(Outrun* self);
