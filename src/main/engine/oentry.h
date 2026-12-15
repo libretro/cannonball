@@ -157,9 +157,7 @@ typedef struct oentry
     /* +3A [Word] Passenger Props (Passenger Sprites Only) */
     int16_t pass_props;
 
-    /* Fractional remainders for the above-60 FPS modes. */
-    int32_t traffic_speed_rem;
-    int32_t traffic_lane_rem;
+    /* Fractional remainders for the Smooth (60) mode's half steps. */
     int32_t sprite_move_rem;
     int32_t traffic_z_rem;
 
@@ -189,8 +187,6 @@ static INLINE void oentry_init(oentry* self, uint8_t i)
     self->xw1 = 0;
     self->z = 0;
     self->traffic_speed = 0;
-    self->traffic_speed_rem = 0;
-    self->traffic_lane_rem = 0;
     self->sprite_move_rem = 0;
     self->traffic_z_rem = 0;
     self->type = 0;

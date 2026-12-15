@@ -166,6 +166,10 @@ void OSoundInt_queue_sound(OSoundInt* self, uint8_t snd)
 
 void OSoundInt_add_to_queue(OSoundInt* self, uint8_t snd)
 {
+    /* Predicted frames above 60 fps are discarded: they queue no sounds */
+    if (outrun.predict_frame)
+        return;
+
     /* Add sound to the tail end of the queue */
     self->queue[self->sound_tail] = snd;
     self->sound_tail = (self->sound_tail + 1) & QUEUE_LENGTH;

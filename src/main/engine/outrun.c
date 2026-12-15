@@ -45,6 +45,130 @@ static void Outrun_check_freeplay_start(Outrun* self);
 
 Outrun outrun;
 
+/* Above 60 fps the game logic runs exactly as in the 30 fps mode. The frames
+ * in between draw a prediction, moving on from the last update at its current
+ * speed, so nothing is shown later than the 30 fps mode shows it. The engine
+ * state after each update is kept here. Every predicted frame starts from it
+ * and moves everything on once, by the share of an update that has elapsed,
+ * so each routine runs once per frame as in the Smooth 60 mode. */
+typedef struct outrun_hifps_state
+{
+    Outrun      outrun;
+    OSprites    osprites;
+    ORoad       oroad;
+    OPalette    opalette;
+    OAnimSeq    oanimseq;
+    OAttractAI  oattractai;
+    OBonus      obonus;
+    OCrash      ocrash;
+    OFerrari    oferrari;
+    OHiScore    ohiscore;
+    OHud        ohud;
+    OInitEngine oinitengine;
+    OLevelObjs  olevelobjs;
+    OLogo       ologo;
+    OMap        omap;
+    OMusic      omusic;
+    OSmoke      osmoke;
+    OStats      ostats;
+    OTiles      otiles;
+    OTraffic    otraffic;
+    TrackLoader trackloader;
+    uint32_t    rnd_seed;
+} outrun_hifps_state;
+
+static outrun_hifps_state outrun_hifps_saved;
+static bool outrun_hifps_saved_valid = false; /* a logic update has been saved */
+static bool outrun_hifps_predicted   = false; /* frames since the save need undoing */
+
+static void Outrun_predict(Outrun* self)
+{
+    self->tick_frame       = false;
+    self->predict_frame    = true;
+    outrun_hifps_predicted = true;
+
+    Outrun_jump_table(self);
+    OFerrari_update_road_pos_predicted(&oferrari);
+    OInitEngine_update_road_data(&oinitengine);
+    /* Road X carries on at the last update's rate */
+    oroad.car_x_bak = self->road_car_x_target +
+        (int16_t)Outrun_predict_share(self->road_car_x_target - self->road_car_x_prev);
+    ORoad_tick(&oroad);
+    Outrun_vint(self);
+}
+
+/* Speed to predict with: the current speed plus the last update's change, */
+/* so the next update lands where the prediction is heading. Only steady */
+/* acceleration or braking carries on; a knock (bigger change) does not. */
+uint16_t Outrun_predict_speed(void)
+{
+    int32_t speed  = oinitengine.car_increment >> 16;
+    int32_t change = speed - outrun.road_speed_prev;
+    if (change >= -6 && change <= 6)
+        speed += change;
+    return (uint16_t)(speed < 0 ? 0 : speed);
+}
+
+int32_t Outrun_predict_share(int32_t per_update)
+{
+    return (int32_t)(((int64_t)per_update * cannonball_tick_acc) / config.fps);
+}
+
+static void Outrun_hifps_save(void)
+{
+    outrun_hifps_state* s = &outrun_hifps_saved;
+    s->outrun      = outrun;
+    s->osprites    = osprites;
+    s->oroad       = oroad;
+    s->opalette    = opalette;
+    s->oanimseq    = oanimseq;
+    s->oattractai  = oattractai;
+    s->obonus      = obonus;
+    s->ocrash      = ocrash;
+    s->oferrari    = oferrari;
+    s->ohiscore    = ohiscore;
+    s->ohud        = ohud;
+    s->oinitengine = oinitengine;
+    s->olevelobjs  = olevelobjs;
+    s->ologo       = ologo;
+    s->omap        = omap;
+    s->omusic      = omusic;
+    s->osmoke      = osmoke;
+    s->ostats      = ostats;
+    s->otiles      = otiles;
+    s->otraffic    = otraffic;
+    s->trackloader = trackloader;
+    s->rnd_seed    = outils_random_seed_get();
+    outrun_hifps_saved_valid = true;
+}
+
+static void Outrun_hifps_restore(void)
+{
+    const outrun_hifps_state* s = &outrun_hifps_saved;
+    outrun      = s->outrun;
+    osprites    = s->osprites;
+    oroad       = s->oroad;
+    opalette    = s->opalette;
+    oanimseq    = s->oanimseq;
+    oattractai  = s->oattractai;
+    obonus      = s->obonus;
+    ocrash      = s->ocrash;
+    oferrari    = s->oferrari;
+    ohiscore    = s->ohiscore;
+    ohud        = s->ohud;
+    oinitengine = s->oinitengine;
+    olevelobjs  = s->olevelobjs;
+    ologo       = s->ologo;
+    omap        = s->omap;
+    omusic      = s->omusic;
+    osmoke      = s->osmoke;
+    ostats      = s->ostats;
+    otiles      = s->otiles;
+    otraffic    = s->otraffic;
+    trackloader = s->trackloader;
+    outils_random_seed_set(s->rnd_seed);
+}
+
 /*
     Known Core Engine Issues:
 
@@ -85,8 +209,9 @@ void Outrun_init(Outrun* self)
     Video_clear_text_ram(&video);
 
     self->tick_counter = 0;
-    self->vint_timer_phase = 0;
-    self->vint_timer_fps = (uint16_t)config.fps;
+    self->predict_frame = false;
+    outrun_hifps_saved_valid = false;
+    outrun_hifps_predicted   = false;
 
     if (config.controls.haptic)
         OOutputs_set_mode(self->outputs, MODE_FFEEDBACK);
@@ -111,13 +236,24 @@ void Outrun_boot(Outrun* self)
     OInitEngine_init(&oinitengine, self->cannonball_mode == MODE_TTRIAL ? self->ttrial.level : 0);
     self->road_car_x_prev = oroad.car_x_bak;
     self->road_car_x_target = oroad.car_x_bak;
+    self->road_speed_prev = 0;
+    outrun_hifps_saved_valid = false;
+    outrun_hifps_predicted   = false;
     OSoundInt_init(&osoundint);
     outils_reset_random_seed(); /* Ensure we match the genuine boot up of the original game each time */
 }
 
 void Outrun_tick(Outrun* self, bool tick_frame)
 {
+    /* Each predicted frame starts again from the last logic update */
+    if (outrun_hifps_predicted)
+    {
+        Outrun_hifps_restore();
+        outrun_hifps_predicted = false;
+    }
+
     self->tick_frame = tick_frame;
+    self->predict_frame = false;
 
     if (self->game_state == GS_MUSIC)
         OInputs_music_tick(&oinputs);
@@ -166,34 +302,41 @@ void Outrun_tick(Outrun* self, bool tick_frame)
         }
         Outrun_vint(self);
     }
+    /* Above 60 FPS. Logic updates run exactly as the 30 FPS mode does;  */
+    /* the frames in between draw a prediction (see outrun_hifps_state).  */
+    else if (config.fps > 60)
+    {
+        if (tick_frame)
+        {
+            int fps      = config.fps;
+            int tick_fps = config.tick_fps;
+
+            config.fps = config.tick_fps = 30;
+            self->road_car_x_prev = oroad.car_x_bak;
+            self->road_speed_prev = oinitengine.car_increment >> 16;
+            Outrun_jump_table(self);
+            ORoad_tick(&oroad);
+            Outrun_vint(self);
+            Outrun_vint(self);
+            self->road_car_x_target = oroad.car_x_bak;
+            config.fps      = fps;
+            config.tick_fps = tick_fps;
+
+            Outrun_hifps_save();
+        }
+
+        /* Draw the prediction for the time since the ideal update moment. */
+        /* Rates that are not a multiple of 30 land updates between frames, */
+        /* so update frames get one too unless they land exactly. */
+        if (outrun_hifps_saved_valid && (!tick_frame || cannonball_tick_acc))
+            Outrun_predict(self);
+    }
     /* 60 FPS. Smooth Mode.  */
     /* Updates Game Logic 1/1 frames */
     /* Updates V-Blank 1/1 frames */
-    /* Above 60 FPS the game logic stays at 30 Hz; road position, road */
-    /* width and the road X offset are spread across the rendered frames. */
     else
     {
-        if (config.fps > 60 && tick_frame)
-            self->road_car_x_prev = oroad.car_x_bak;
-
         Outrun_jump_table(self);
-        if (config.fps > 60)
-        {
-            int frame_divisor = cannonball_tick_frames;
-            int phase = cannonball_tick_index;
-
-            OFerrari_update_road_pos_interpolated(&oferrari);
-            OInitEngine_update_road_data(&oinitengine);
-
-            /* Keep collision/gameplay coordinates at their original cadence
-             * while interpolating the visible road offset at the render rate. */
-            if (tick_frame)
-                self->road_car_x_target = oroad.car_x_bak;
-            if (phase > frame_divisor)
-                phase = frame_divisor;
-            oroad.car_x_bak = self->road_car_x_prev +
-                ((self->road_car_x_target - self->road_car_x_prev) * phase) / frame_divisor;
-        }
         ORoad_tick(&oroad);
         Outrun_vint(self);
     }
@@ -217,36 +360,17 @@ void Outrun_vint(Outrun* self)
     OTiles_write_tilemap_hw(&otiles);
     OSprites_update_sprites(&osprites);
     OTiles_update_tilemaps(&otiles, self->cannonball_mode == MODE_ORIGINAL ? ostats.cur_stage : 0);
-    /* At high refresh rates, keep road/sprite scrolling in step with the
-     * renderer while fractional accumulation preserves average speed. */
-    if (config.fps > 60)
+    /* Between logic updates above 60 fps, only scroll: pos_fine moves on */
+    /* with the prediction. Timers and palettes run on the updates. */
+    if (self->predict_frame)
         OInitEngine_set_granular_position(&oinitengine);
-
-    /* Timer and palette routines retain their original 60 Hz cadence. */
-    if (self->vint_timer_fps != config.fps)
-    {
-        self->vint_timer_phase = 0;
-        self->vint_timer_fps = (uint16_t)config.fps;
-    }
-    if (config.fps <= 60)
+    else
     {
         OPalette_cycle_sky_palette(&opalette);
         OPalette_fade_palette(&opalette);
         OStats_do_timers(&ostats);
         if (self->cannonball_mode != MODE_TTRIAL) OHud_draw_timer1(&ohud, ostats.time_counter);
         OInitEngine_set_granular_position(&oinitengine);
-    }
-    else
-    {
-        self->vint_timer_phase += 60;
-        if (self->vint_timer_phase >= config.fps)
-        {
-            self->vint_timer_phase -= config.fps;
-            OPalette_cycle_sky_palette(&opalette);
-            OPalette_fade_palette(&opalette);
-            OStats_do_timers(&ostats);
-            if (self->cannonball_mode != MODE_TTRIAL) OHud_draw_timer1(&ohud, ostats.time_counter);
-        }
     }
 }
 
@@ -274,7 +398,7 @@ static void Outrun_jump_table(Outrun* self)
 
         case GS_MUSIC:
             if (self->tick_frame) OMusic_check_start(&omusic); /* Check for start button */
-            OSprites_tick(&osprites);
+            if (!self->predict_frame) OSprites_tick(&osprites);
             OLevelObjs_do_sprite_routine(&olevelobjs);
 
             if (!outrun.tick_frame)
@@ -288,10 +412,10 @@ static void Outrun_jump_table(Outrun* self)
         /* ---------------------------------------------------------------------------------------- */
         case GS_INIT_BEST2:
         case GS_BEST2:
-            OSprites_tick(&osprites);
+            if (!self->predict_frame) OSprites_tick(&osprites);
             OLevelObjs_do_sprite_routine(&olevelobjs);
 
-            if (!self->tick_frame)
+            if (!self->tick_frame && !self->predict_frame)
             {
                 /* Check for start button if credits are remaining and set state to Music Selection */
                 if (ostats.credits && Input_is_pressed_clear(&input, START))
@@ -311,8 +435,9 @@ static void Outrun_jump_table(Outrun* self)
             if (self->tick_frame) Outrun_check_freeplay_start(self);
         
         default:
-            if (self->tick_frame || config.fps > 60)
-                OSprites_tick(&osprites);                /* Address #3 Jump_SetupSprites */
+            /* Scenery spawning steps through the track data once per call: */
+            /* logic updates only, as the original does */
+            if (self->tick_frame) OSprites_tick(&osprites); /* Address #3 Jump_SetupSprites */
             OLevelObjs_do_sprite_routine(&olevelobjs);                 /* replaces calling each sprite individually */
             if (!config.engine.disable_traffic)
                 OTraffic_tick(&otraffic);                            /* Spawn & Tick Traffic */

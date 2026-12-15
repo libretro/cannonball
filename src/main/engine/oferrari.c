@@ -1571,7 +1571,7 @@ void OFerrari_convert_revs_speed(OFerrari* self, int32_t new_torque, int32_t*d2)
 /* Update road_pos, taking road_curve into account */
 /* */
 /* Source: 0x6ABA */
-static uint32_t OFerrari_get_road_pos_increment(void)
+static uint32_t OFerrari_get_road_pos_increment(uint16_t speed)
 {
     uint32_t car_inc = CAR_BASE_INC;
 
@@ -1587,32 +1587,28 @@ static uint32_t OFerrari_get_road_pos_increment(void)
         car_inc = (car_inc * x) / oinitengine.road_curve;
     }
 
-    return car_inc * (oinitengine.car_increment >> 16);
+    return car_inc * speed;
 }
 
 static void OFerrari_update_road_pos(OFerrari* self)
 {
-    uint32_t car_inc = OFerrari_get_road_pos_increment();
+    uint32_t car_inc = OFerrari_get_road_pos_increment(oinitengine.car_increment >> 16);
     oroad.road_pos_change = car_inc;
     oroad.road_pos += car_inc;
 }
 
-void OFerrari_update_road_pos_interpolated(OFerrari* self)
+void OFerrari_update_road_pos_predicted(OFerrari* self)
 {
     uint32_t car_inc;
 
     if (!self->car_ctrl_active)
         return;
 
-    car_inc = (uint32_t)Config_spread_30hz((int32_t)OFerrari_get_road_pos_increment(),
-            &oinitengine.road_pos_rem, config.fps);
+    car_inc = (uint32_t)Outrun_predict_share((int32_t)OFerrari_get_road_pos_increment(Outrun_predict_speed()));
 
-    /* Faster Car can cross the goal's final road-position threshold between
-     * 30 Hz logic updates. Clamp the render-rate movement at the same 0x191
-     * endpoint used by BONUS_SEQ3, so the car cannot scroll past the goal
-     * sprites while waiting for the next logic update. */
-    if (config.engine.turbo &&
-        outrun.cannonball_mode != MODE_TTRIAL &&
+    /* The goal sequence stops the car at road position 0x191 (BONUS_SEQ3): */
+    /* do not draw it beyond that before the update that stops it */
+    if (outrun.cannonball_mode != MODE_TTRIAL &&
         outrun.game_state == GS_BONUS &&
         obonus.bonus_control >= BONUS_SEQ0 &&
         obonus.bonus_control <= BONUS_SEQ3)
@@ -1621,14 +1617,8 @@ void OFerrari_update_road_pos_interpolated(OFerrari* self)
         uint32_t road_pos_remaining = oroad.road_pos < goal_stop_pos
             ? goal_stop_pos - oroad.road_pos : 0;
 
-        if (car_inc >= road_pos_remaining)
-        {
+        if (car_inc > road_pos_remaining)
             car_inc = road_pos_remaining;
-            self->car_ctrl_active = false;
-            oinitengine.car_increment = 0;
-            self->car_inc_old = 0;
-            oinitengine.road_pos_rem = 0;
-        }
     }
 
     oroad.road_pos_change = car_inc;

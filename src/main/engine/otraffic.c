@@ -59,8 +59,6 @@ void OTraffic_init_stage1_traffic(OTraffic* self)
 
     { uint8_t i; for (i = SPRITE_TRAFF1; i <= SPRITE_TRAFF8; i++)
     {
-        osprites.jump_table[i].traffic_speed_rem = 0;
-        osprites.jump_table[i].traffic_lane_rem = 0;
         osprites.jump_table[i].sprite_move_rem = 0;
         osprites.jump_table[i].traffic_z_rem = 0;
     } }
@@ -259,8 +257,6 @@ void OTraffic_spawn_car(OTraffic* self, oentry* sprite)
     /* hack//////////////////////////////////////////////////////////////////////////// */
 
     sprite->traffic_speed = self->traffic_speed_avg;
-    sprite->traffic_speed_rem = 0;
-    sprite->traffic_lane_rem = 0;
     sprite->sprite_move_rem = 0;
     sprite->traffic_z_rem = 0;
 
@@ -381,7 +377,6 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             if (!traffic_proximity)
             {
                 sprite->traffic_speed = sprite->traffic_near_speed < 0x70 ? 0x70 : sprite->traffic_near_speed;
-                sprite->traffic_speed_rem = 0;
                 OTraffic_update_props(self, sprite);
                 return;
             }
@@ -406,9 +401,8 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             if (speed > 2) speed = 2;
             else if (speed < -2) speed = -2;
 
-            if (config.fps > 60)
-                sprite->traffic_speed += (int16_t)Config_spread_30hz(speed,
-                        &sprite->traffic_speed_rem, config.fps);
+            if (outrun.predict_frame)
+                sprite->traffic_speed += (int16_t)Outrun_predict_share(speed);
             else
                 sprite->traffic_speed += speed;
         }
@@ -422,9 +416,8 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             {
                 if ((sprite->traffic_proximity & BIT_0) == 0) /* Move Left if no traffic on LHS */
                 {
-                    if (config.fps > 60)
-                        sprite->xw1 += (int16_t)Config_spread_30hz(4,
-                                &sprite->traffic_lane_rem, config.fps);
+                    if (outrun.predict_frame)
+                        sprite->xw1 += (int16_t)Outrun_predict_share(4);
                     else
                         sprite->xw1 += 4;
                 }
@@ -433,16 +426,13 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             {
                 if ((sprite->traffic_proximity & BIT_1) == 0) /* Move Right if no traffic on RHS */
                 {
-                    if (config.fps > 60)
-                        sprite->xw1 += (int16_t)Config_spread_30hz(-4,
-                                &sprite->traffic_lane_rem, config.fps);
+                    if (outrun.predict_frame)
+                        sprite->xw1 += (int16_t)Outrun_predict_share(-4);
                     else
                         sprite->xw1 -= 4;
                 }
             }
         }
-        else
-            sprite->traffic_lane_rem = 0;
     }
     /* skip_lane_change: */
     OTraffic_update_props(self, sprite);
@@ -454,7 +444,9 @@ void OTraffic_update_props(OTraffic* self, oentry* sprite)
 {
     int32_t z_adjust = (((oinitengine.car_increment >> 16) - sprite->traffic_speed) * (sprite->z >> 16)) << 5;
 
-    if (config.tick_fps > 30)
+    if (outrun.predict_frame)
+        z_adjust = Outrun_predict_share(z_adjust);
+    else if (config.tick_fps > 30)
         z_adjust = Config_spread_30hz(z_adjust, &sprite->traffic_z_rem, config.tick_fps);
 
     sprite->z += z_adjust;

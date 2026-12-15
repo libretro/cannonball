@@ -195,9 +195,8 @@ typedef struct Outrun
     time_trial_t ttrial;
     bool service_mode;
     bool tick_frame;
+    bool predict_frame; /* above 60 fps: drawing a frame between logic updates */
     uint32_t tick_counter;
-    uint16_t vint_timer_phase;
-    uint16_t vint_timer_fps;
     int8_t game_state;
     adr_t adr;
     uint8_t attract_view;
@@ -205,6 +204,7 @@ typedef struct Outrun
     uint32_t car_inc_bak;
     int16_t road_car_x_prev;
     int16_t road_car_x_target;
+    uint16_t road_speed_prev; /* car speed before the last update, for prediction */
     int8_t fork_chosen;
 } Outrun;
 
@@ -219,6 +219,11 @@ void Outrun_init(Outrun* self);
 void Outrun_boot(Outrun* self);
 
 void Outrun_tick(Outrun* self, bool tick_frame);
+
+/* On a predicted frame above 60 fps: the part of a per-update (30 Hz)
+ * quantity that has elapsed since the last logic update. */
+int32_t Outrun_predict_share(int32_t per_update);
+uint16_t Outrun_predict_speed(void);
 
 void Outrun_vint(Outrun* self);
 

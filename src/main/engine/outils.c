@@ -20,6 +20,16 @@
 /* Seed for random number generator */
 static uint32_t rnd_seed = 0;
 
+uint32_t outils_random_seed_get(void)
+{
+    return rnd_seed;
+}
+
+void outils_random_seed_set(uint32_t seed)
+{
+    rnd_seed = seed;
+}
+
 void outils_reset_random_seed()
 {
     rnd_seed = 0;

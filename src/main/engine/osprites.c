@@ -907,7 +907,9 @@ void OSprites_move_sprite(OSprites* self, oentry* sprite, uint8_t shift)
     uint32_t addr = SPRITE_ZOOM_LOOKUP + (((sprite->z >> 16) << 2) | self->sprite_scroll_speed);
     uint32_t value = RomLoader_read32(&(roms.rom0), addr) >> shift;
 
-    if (config.tick_fps > 30)
+    if (outrun.predict_frame)
+        value = (uint32_t)Outrun_predict_share((int32_t)value);
+    else if (config.tick_fps > 30)
         value = (uint32_t)Config_spread_30hz((int32_t)value, &sprite->sprite_move_rem,
                 config.tick_fps);
 

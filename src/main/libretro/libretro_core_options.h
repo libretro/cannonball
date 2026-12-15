@@ -127,7 +127,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
       "cannonball_video_fps",
       "Video > Frame Rate",
       "Frame Rate",
-      "Set internal frame rate. In 'Original' mode, game logic, road scrolling and sprite zooming update at 30fps, but the horizon scrolls at 60fps. Modes above 60fps keep the 30fps game logic and spread scrolling and movement across the extra frames.",
+      "Set internal frame rate. In 'Original' mode, game logic, road scrolling and sprite zooming update at 30fps, but the horizon scrolls at 60fps. Modes above 60fps run the original 30fps game logic and draw the extra frames ahead from the latest update, so nothing is shown later than at 30fps.",
       NULL,
       "video",
       {

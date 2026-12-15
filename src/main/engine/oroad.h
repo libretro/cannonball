@@ -101,7 +101,6 @@ typedef struct ORoad
     uint32_t height_addr;
     int16_t elevation;
     int16_t height_delay;
-    int32_t height_delay_rem;
     uint16_t step_adjust;
     uint16_t do_height_inc;
     uint16_t height_end;

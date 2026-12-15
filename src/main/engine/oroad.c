@@ -49,7 +49,6 @@ static void ORoad_init_elevation(ORoad* self, uint32_t*);
 static void ORoad_do_elevation(ORoad* self);
 static void ORoad_init_elevation_delay(ORoad* self, uint32_t*);
 static void ORoad_do_elevation_delay(ORoad* self);
-static void ORoad_decrement_height_delay(ORoad* self, int32_t distance);
 static void ORoad_init_elevation_mixed(ORoad* self, uint32_t*);
 static void ORoad_do_elevation_mixed(ORoad* self);
 static void ORoad_init_horizon_adjust(ORoad* self, uint32_t*);
@@ -152,7 +151,6 @@ void ORoad_init(ORoad* self)
     self->elevation = 0;
     self->height_lookup_wrk = 0;
     self->height_delay = 0;
-    self->height_delay_rem = 0;
     self->step_adjust = 0;
     self->do_height_inc = 0;
     self->height_end = 0;
@@ -843,7 +841,6 @@ void ORoad_do_elevation(ORoad* self)
 void ORoad_init_elevation_delay(ORoad* self, uint32_t* addr)
 {
     self->height_delay  = TrackLoader_read16_a(trackloader.heightmap_data, &(*addr));
-    self->height_delay_rem = 0;
     self->height_addr   = (*addr);
     self->do_height_inc = 1;     /* Set to Part 1 */
     self->height_inc    = 0;
@@ -891,32 +888,12 @@ void ORoad_do_elevation_delay(ORoad* self)
     /* Source: 0x1D2E  */
     else
     {
-        if (config.fps > 60)
-            ORoad_decrement_height_delay(self, d1);
-        else
-            self->height_delay -= (d1 / self->step_adjust);
+        self->height_delay -= (d1 / self->step_adjust);
         self->height_start = 0x1FF;
 
         if (self->height_delay < 0) /* Set flag so we inc next time */
             self->do_height_inc = 0;
     }
-}
-
-/* Keep fractional road-position progress when updating delayed elevation at
- * high render rates. Dividing each frame independently can otherwise round
- * every small increment down to zero and leave a hill in its hold state. */
-static void ORoad_decrement_height_delay(ORoad* self, int32_t distance)
-{
-    int32_t total;
-    int32_t progress;
-
-    if (!self->step_adjust)
-        return;
-
-    total = distance + self->height_delay_rem;
-    progress = total / self->step_adjust;
-    self->height_delay_rem = total - progress * self->step_adjust;
-    self->height_delay -= progress;
 }
 
 /* Mixed Elevation Section */
@@ -936,7 +913,6 @@ static void ORoad_decrement_height_delay(ORoad* self, int32_t distance)
 void ORoad_init_elevation_mixed(ORoad* self, uint32_t* addr)
 {
     self->height_delay  = TrackLoader_read16_a(trackloader.heightmap_data, &(*addr));
-    self->height_delay_rem = 0;
     self->height_addr   = (*addr);
     self->do_height_inc = 1;
     self->height_inc    = 0;
@@ -959,10 +935,7 @@ void ORoad_do_elevation_mixed(ORoad* self)
         /* Part 2: Create a delay on the sixth entry */
         if (self->do_height_inc != 0)
         {
-            if (config.fps > 60)
-                ORoad_decrement_height_delay(self, d1);
-            else
-                self->height_delay -= (d1 / d3);
+            self->height_delay -= (d1 / d3);
             self->height_start = 0x1FF;
             self->height_end = 0x100;
             /* Delay has expired. Advance to last entry. Source: 0x1E46 */

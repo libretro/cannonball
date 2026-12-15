@@ -19,6 +19,8 @@ extern "C" {
 extern const uint8_t DEC_TO_HEX[];
 void outils_reset_random_seed();
 uint32_t outils_random();
+uint32_t outils_random_seed_get(void);
+void outils_random_seed_set(uint32_t seed);
 int32_t outils_isqrt(int32_t);
 uint16_t outils_convert16_dechex(uint16_t);
 uint32_t outils_bcd_add(uint32_t, uint32_t);

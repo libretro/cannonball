@@ -45,9 +45,7 @@
 int    cannonball_state       = STATE_BOOT;
 int    cannonball_frame       = 0;
 bool   cannonball_tick_frame  = true;
-int    cannonball_tick_frames = 1;
-int    cannonball_tick_index  = 1;
-static int cannonball_tick_acc = 0; /* 30 per frame, one logic update per config.fps */
+int    cannonball_tick_acc    = 0; /* 30 per frame, one logic update per config.fps */
 static int cannonball_tick_fps = 0;
 int    cannonball_fps_counter = 0;
 
@@ -1344,13 +1342,7 @@ void retro_run(void)
     cannonball_tick_acc += 30;
     cannonball_tick_frame = cannonball_tick_acc >= config.fps;
     if (cannonball_tick_frame)
-    {
-        cannonball_tick_acc   -= config.fps;
-        cannonball_tick_index  = 1;
-        cannonball_tick_frames = (config.fps - cannonball_tick_acc + 29) / 30;
-    }
-    else
-        cannonball_tick_index++;
+        cannonball_tick_acc -= config.fps;
 
     process_events();
 

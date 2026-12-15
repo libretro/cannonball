@@ -16,10 +16,9 @@ extern int cannonball_frame;
 /* Tick Logic. Used when running at non-standard > 30 fps */
 extern bool cannonball_tick_frame;
 
-/* Frames rendered for the current 30 Hz logic update, and which of them
- * this is (1 on the logic frame). Not always fps / 30, e.g. at 440 fps. */
-extern int cannonball_tick_frames;
-extern int cannonball_tick_index;
+/* Time since the ideal moment of the last 30 Hz logic update: grows by 30
+ * per frame, so / config.fps it is the elapsed share of an update. */
+extern int cannonball_tick_acc;
 
 /* FPS Counter */
 extern int cannonball_fps_counter;
