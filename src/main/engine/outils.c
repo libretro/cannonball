@@ -30,6 +30,23 @@ void outils_random_seed_set(uint32_t seed)
     rnd_seed = seed;
 }
 
+static uint32_t outils_entropy = 0x2A6D365A;
+
+void outils_entropy_tick(void)
+{
+    /* xorshift32 */
+    uint32_t x = outils_entropy;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    outils_entropy = x;
+}
+
+uint32_t outils_entropy_get(void)
+{
+    return outils_entropy;
+}
+
 void outils_reset_random_seed()
 {
     rnd_seed = 0;
@@ -42,7 +59,7 @@ uint32_t outils_random()
 	uint32_t seed = rnd_seed;
 
 	if (seed == 0)
-        seed = config.engine.randomgen ? 0x2A6D365A : rand();
+        seed = config.engine.randomgen ? 0x2A6D365A : outils_entropy_get();
 
 	/* Random Value To Return */
 	rnd = seed;

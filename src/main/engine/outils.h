@@ -20,6 +20,12 @@ extern const uint8_t DEC_TO_HEX[];
 void outils_reset_random_seed();
 uint32_t outils_random();
 uint32_t outils_random_seed_get(void);
+
+/* Core-owned variety (no wall clock, no shared libc rand() state): steps
+ * once per 30 Hz logic update, so it depends on when the player acts and is
+ * the same at every frame rate. */
+void outils_entropy_tick(void);
+uint32_t outils_entropy_get(void);
 void outils_random_seed_set(uint32_t seed);
 int32_t outils_isqrt(int32_t);
 uint16_t outils_convert16_dechex(uint16_t);

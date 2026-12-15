@@ -37,13 +37,13 @@
 ***************************************************************************/
 
 #include <stdlib.h> 
-#include <time.h>
 
 #include "oattractai.h"
 #include "oferrari.h"
 #include "oinputs.h"
 #include "ostats.h"
 #include "otraffic.h"
+#include "outils.h"
 
 static void OAttractAI_check_road(OAttractAI* self);
 static void OAttractAI_set_steering(OAttractAI* self);
@@ -52,7 +52,6 @@ OAttractAI oattractai;
 
 void OAttractAI_ctor(OAttractAI* self)
 {
-    srand((unsigned int) time(NULL));
 }
 
 void OAttractAI_init(OAttractAI* self)
@@ -74,7 +73,7 @@ void OAttractAI_tick_ai_enhanced(OAttractAI* self)
     if (self->last_stage != ostats.cur_stage)
     {     
         self->last_stage           = ostats.cur_stage;
-        oferrari.sprite_ai_x = rand() & 1;     
+        oferrari.sprite_ai_x = (outils_entropy_get() >> 16) & 1;
     }
 
     /* -------------------------------------------------------------------------------------------- */

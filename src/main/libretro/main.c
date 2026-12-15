@@ -26,6 +26,7 @@
 #include "main.h"
 #include "../setup.h"
 #include "../engine/outrun.h"
+#include "../engine/outils.h"
 #include "../engine/oinputs.h"
 #include "../engine/ooutputs.h"
 #include "../engine/omusic.h"
@@ -1348,6 +1349,7 @@ void retro_run(void)
 
     if (cannonball_tick_frame)
     {
+        outils_entropy_tick();
         OInputs_tick(&oinputs);           /* Do Controls */
         OInputs_do_gear(&oinputs);        /* Digital Gear */
     }
