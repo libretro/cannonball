@@ -62,7 +62,7 @@ void SegaPCM_ctor(SegaPCM* self, uint32_t clock, RomLoader* rom, uint8_t* ram, i
     SoundChip_ctor(&self->sc);
     self->ram = ram;
     self->pcm_rom = rom->rom;  
-    self->low = (uint8_t*)malloc((16) * sizeof(uint8_t));
+    self->low = (uint8_t*)calloc(16, sizeof(uint8_t)); /* address low bytes start at 0 */
     self->max_addr = rom->length;
     self->bankshift = bank & 0xFF;
     self->rgnmask = self->max_addr - 1;
