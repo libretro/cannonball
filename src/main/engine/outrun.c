@@ -83,6 +83,69 @@ static outrun_hifps_state outrun_hifps_saved;
 static bool outrun_hifps_saved_valid = false; /* a logic update has been saved */
 static bool outrun_hifps_predicted   = false; /* frames since the save need undoing */
 
+/* The road is drawn through a pipeline of four buffers in oroad.road_y: what
+ * a road tick computes is drawn three road ticks later. The updates keep
+ * their own pipeline (the 30 fps mode's, which the game logic reads), and
+ * the frames run another one at the frame rate. So the road moves on every
+ * frame, drawn three frames after it is computed, not three updates. While
+ * the frames are drawn oroad holds the frames' pipeline; it waits here while
+ * an update runs. */
+typedef struct outrun_hifps_road
+{
+    int16_t  road_y[sizeof(((ORoad*)0)->road_y) / sizeof(int16_t)];
+    uint16_t road_p[4];
+    uint8_t  parked;   /* the frames' pipeline is here, not in oroad */
+} outrun_hifps_road;
+
+static outrun_hifps_road outrun_hifps_road_frames;
+static bool outrun_hifps_road_in_oroad = false; /* oroad holds the frames' pipeline */
+
+/* Move the frames' road pipeline out of oroad (the update's goes in its */
+/* place, from the saved state when it is there), or back into oroad */
+static void Outrun_hifps_road_park(bool updates_from_saved)
+{
+    outrun_hifps_road* r = &outrun_hifps_road_frames;
+    if (!outrun_hifps_road_in_oroad)
+        return;
+    memcpy(r->road_y, oroad.road_y, sizeof(oroad.road_y));
+    r->road_p[0] = oroad.road_p0; r->road_p[1] = oroad.road_p1;
+    r->road_p[2] = oroad.road_p2; r->road_p[3] = oroad.road_p3;
+    r->parked = 1;
+    outrun_hifps_road_in_oroad = false;
+    if (updates_from_saved)
+    {
+        const ORoad* u = &outrun_hifps_saved.oroad;
+        memcpy(oroad.road_y, u->road_y, sizeof(oroad.road_y));
+        oroad.road_p0 = u->road_p0; oroad.road_p1 = u->road_p1;
+        oroad.road_p2 = u->road_p2; oroad.road_p3 = u->road_p3;
+    }
+}
+
+static void Outrun_hifps_road_unpark(void)
+{
+    outrun_hifps_road* r = &outrun_hifps_road_frames;
+    if (!r->parked)
+        return;
+    memcpy(oroad.road_y, r->road_y, sizeof(oroad.road_y));
+    oroad.road_p0 = r->road_p[0]; oroad.road_p1 = r->road_p[1];
+    oroad.road_p2 = r->road_p[2]; oroad.road_p3 = r->road_p[3];
+    r->parked = 0;
+    outrun_hifps_road_in_oroad = true;
+}
+
+void Outrun_hifps_road_drop(void)
+{
+    outrun_hifps_road_frames.parked = 0;
+}
+
+/* Save states keep the frames' pipeline too (parked while saving), so a */
+/* loaded state draws the same frames as the run it was saved from */
+uint8_t* Outrun_hifps_road_bytes(size_t* len)
+{
+    *len = sizeof(outrun_hifps_road_frames);
+    return (uint8_t*)&outrun_hifps_road_frames;
+}
+
 static void Outrun_predict(Outrun* self)
 {
     self->tick_frame       = false;
@@ -95,7 +158,15 @@ static void Outrun_predict(Outrun* self)
     /* Road X carries on at the last update's rate */
     oroad.car_x_bak = self->road_car_x_target +
         (int16_t)Outrun_predict_share(self->road_car_x_target - self->road_car_x_prev);
+    /* The fine road position (road stripes, hills) for the road tick. The */
+    /* update's road tick took pos_fine_old; the next one takes it three */
+    /* steps of speed / 0x40 on (two v-blanks and the engine's). Go the share */
+    /* of the way, so the road moves on every frame, paired with the road */
+    /* position as in the 30 fps mode. */
+    oroad.pos_fine = (uint16_t)(oroad.pos_fine_old +
+        (Outrun_predict_share((int32_t)Outrun_predict_speed() * 3) + oinitengine.granular_rem) / 0x40);
     ORoad_tick(&oroad);
+    outrun_hifps_road_in_oroad = true;
     Outrun_vint(self);
 }
 
@@ -112,16 +183,17 @@ uint16_t Outrun_predict_speed(void)
 }
 
 static void Outrun_hifps_save(void);
-static void Outrun_hifps_restore(void);
+static void Outrun_hifps_restore(bool keep_frames_road);
 
 /* Save states hold a logic update, never a prediction: put the last update */
 /* back before saving. Returns whether there has been an update to predict */
 /* from (not before the first one after the game starts). */
 bool Outrun_hifps_state_settle(void)
 {
+    Outrun_hifps_road_park(false);
     if (outrun_hifps_predicted)
     {
-        Outrun_hifps_restore();
+        Outrun_hifps_restore(false);
         outrun_hifps_predicted = false;
     }
     return outrun_hifps_saved_valid;
@@ -131,10 +203,22 @@ bool Outrun_hifps_state_settle(void)
 /* unless it was saved before the first one */
 void Outrun_hifps_state_loaded(bool has_update)
 {
-    outrun_hifps_predicted   = false;
-    outrun_hifps_saved_valid = false;
+    outrun_hifps_predicted     = false;
+    outrun_hifps_saved_valid   = false;
+    outrun_hifps_road_in_oroad = false; /* the frames' pipeline came parked */
     if (has_update && config.fps > 60)
         Outrun_hifps_save();
+}
+
+/* Undo the prediction before anything changes the engine state for the */
+/* next frame (input handled outside Outrun_tick, the timer toggle) */
+void Outrun_hifps_undo(void)
+{
+    if (outrun_hifps_predicted)
+    {
+        Outrun_hifps_restore(config.fps > 60);
+        outrun_hifps_predicted = false;
+    }
 }
 
 int32_t Outrun_predict_share(int32_t per_update)
@@ -170,12 +254,29 @@ static void Outrun_hifps_save(void)
     outrun_hifps_saved_valid = true;
 }
 
-static void Outrun_hifps_restore(void)
+/* keep_frames_road: leave the frames' road pipeline in oroad (the frames */
+/* go on from it), else put the update's back */
+static void Outrun_hifps_restore(bool keep_frames_road)
 {
     const outrun_hifps_state* s = &outrun_hifps_saved;
     outrun      = s->outrun;
     memcpy(&osprites, &s->osprites, offsetof(OSprites, sprite_order2));
-    oroad       = s->oroad;
+    if (keep_frames_road && outrun_hifps_road_in_oroad)
+    {
+        uint16_t p0 = oroad.road_p0, p1 = oroad.road_p1;
+        uint16_t p2 = oroad.road_p2, p3 = oroad.road_p3;
+        memcpy(&oroad, &s->oroad, offsetof(ORoad, road_y));
+        memcpy((uint8_t*)&oroad + offsetof(ORoad, road_y) + sizeof(oroad.road_y),
+               (const uint8_t*)&s->oroad + offsetof(ORoad, road_y) + sizeof(oroad.road_y),
+               sizeof(ORoad) - offsetof(ORoad, road_y) - sizeof(oroad.road_y));
+        oroad.road_p0 = p0; oroad.road_p1 = p1;
+        oroad.road_p2 = p2; oroad.road_p3 = p3;
+    }
+    else
+    {
+        oroad = s->oroad;
+        outrun_hifps_road_in_oroad = false;
+    }
     oanimseq    = s->oanimseq;
     oattractai  = s->oattractai;
     obonus      = s->obonus;
@@ -237,8 +338,10 @@ void Outrun_init(Outrun* self)
 
     self->tick_counter = 0;
     self->predict_frame = false;
-    outrun_hifps_saved_valid = false;
-    outrun_hifps_predicted   = false;
+    outrun_hifps_saved_valid   = false;
+    outrun_hifps_predicted     = false;
+    outrun_hifps_road_in_oroad = false;
+    outrun_hifps_road_frames.parked = 0;
 
     if (config.controls.haptic)
         OOutputs_set_mode(self->outputs, MODE_FFEEDBACK);
@@ -264,19 +367,33 @@ void Outrun_boot(Outrun* self)
     self->road_car_x_prev = oroad.car_x_bak;
     self->road_car_x_target = oroad.car_x_bak;
     self->road_speed_prev = 0;
-    outrun_hifps_saved_valid = false;
-    outrun_hifps_predicted   = false;
+    outrun_hifps_saved_valid   = false;
+    outrun_hifps_predicted     = false;
+    outrun_hifps_road_in_oroad = false;
+    outrun_hifps_road_frames.parked = 0;
     OSoundInt_init(&osoundint);
     outils_reset_random_seed(); /* Ensure we match the genuine boot up of the original game each time */
 }
 
+static void Outrun_do_credits(Outrun* self)
+{
+    uint8_t coin = OInputs_do_credits(&oinputs);
+    OOutputs_coin_chute_out(self->outputs, &self->outputs->chute1, coin == 1);
+    OOutputs_coin_chute_out(self->outputs, &self->outputs->chute2, coin == 2);
+}
+
 void Outrun_tick(Outrun* self, bool tick_frame)
 {
+    bool credits_done = false;
+
     /* Each predicted frame starts again from the last logic update */
-    if (outrun_hifps_predicted)
+    Outrun_hifps_undo();
+    /* Not above 60 fps any more: the updates' road pipeline only */
+    if (config.fps <= 60)
     {
-        Outrun_hifps_restore();
-        outrun_hifps_predicted = false;
+        if (outrun_hifps_road_in_oroad)
+            Outrun_hifps_restore(false);
+        outrun_hifps_road_frames.parked = 0;
     }
 
     self->tick_frame = tick_frame;
@@ -338,6 +455,9 @@ void Outrun_tick(Outrun* self, bool tick_frame)
             int fps      = config.fps;
             int tick_fps = config.tick_fps;
 
+            /* The update runs on its own road pipeline: park the frames' one */
+            Outrun_hifps_road_park(true);
+
             config.fps = config.tick_fps = 30;
             self->road_car_x_prev = oroad.car_x_bak;
             self->road_speed_prev = oinitengine.car_increment >> 16;
@@ -348,15 +468,21 @@ void Outrun_tick(Outrun* self, bool tick_frame)
             self->road_car_x_target = oroad.car_x_bak;
             config.fps      = fps;
             config.tick_fps = tick_fps;
+            /* Part of the update, so the saved state has the coin */
+            Outrun_do_credits(self);
+            credits_done = true;
 
             Outrun_hifps_save();
         }
 
-        /* Draw the prediction for the time since the ideal update moment. */
-        /* Rates that are not a multiple of 30 land updates between frames, */
-        /* so update frames get one too unless they land exactly. */
-        if (outrun_hifps_saved_valid && (!tick_frame || cannonball_tick_acc))
+        /* Every frame, update frames included, draws the prediction for the */
+        /* time since the ideal update moment (none when it lands exactly), */
+        /* so the road pipeline and the sprites move on every frame alike */
+        if (outrun_hifps_saved_valid)
+        {
+            Outrun_hifps_road_unpark();
             Outrun_predict(self);
+        }
     }
     /* 60 FPS. Smooth Mode.  */
     /* Updates Game Logic 1/1 frames */
@@ -369,12 +495,8 @@ void Outrun_tick(Outrun* self, bool tick_frame)
     }
 
     /* Moved out of vertical interrupt */
-    if (tick_frame)
-    {
-        uint8_t coin = OInputs_do_credits(&oinputs);
-        OOutputs_coin_chute_out(self->outputs, &self->outputs->chute1, coin == 1);
-        OOutputs_coin_chute_out(self->outputs, &self->outputs->chute2, coin == 2);
-    }
+    if (tick_frame && !credits_done)
+        Outrun_do_credits(self);
 
     /* Draw FPS */
     if (config.video.fps_count)
@@ -387,11 +509,9 @@ void Outrun_vint(Outrun* self)
     OTiles_write_tilemap_hw(&otiles);
     OSprites_update_sprites(&osprites);
     OTiles_update_tilemaps(&otiles, self->cannonball_mode == MODE_ORIGINAL ? ostats.cur_stage : 0);
-    /* Between logic updates above 60 fps, only scroll: pos_fine moves on */
-    /* with the prediction. Timers and palettes run on the updates. */
-    if (self->predict_frame)
-        OInitEngine_set_granular_position(&oinitengine);
-    else
+    /* Timers, palettes and the fine road position run on the logic updates; */
+    /* predicted frames set the fine position before their road tick */
+    if (!self->predict_frame)
     {
         OPalette_cycle_sky_palette(&opalette);
         OPalette_fade_palette(&opalette);

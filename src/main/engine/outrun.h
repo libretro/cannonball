@@ -226,6 +226,9 @@ int32_t Outrun_predict_share(int32_t per_update);
 
 /* Save states above 60 fps */
 bool Outrun_hifps_state_settle(void);
+void Outrun_hifps_undo(void);
+uint8_t* Outrun_hifps_road_bytes(size_t* len);
+void Outrun_hifps_road_drop(void);
 void Outrun_hifps_state_loaded(bool has_update);
 uint16_t Outrun_predict_speed(void);
 

@@ -35,10 +35,20 @@ update per `config.fps`), so any rate works, including non-multiples of 30.
 - Above 60 fps, a logic update runs exactly what Low (30) runs (`Outrun_tick`
   sets `config.fps` to 30 for it). The engine state after it is saved in
   `outrun_hifps_state`.
-- Every other frame is a prediction (`outrun.predict_frame`): it starts again
-  from the saved state and moves everything on once, by the time since the
-  update (`Outrun_predict_share`, `Outrun_predict_speed`). Nothing may be
-  shown later than Low (30) shows it.
+- Every frame, update frames included, draws a prediction
+  (`outrun.predict_frame`): it starts again from the saved state and moves
+  everything on once, by the time since the update (`Outrun_predict_share`,
+  `Outrun_predict_speed`). Nothing may be shown later than Low (30) shows it,
+  and everything on screen (road, road stripes, hills, sprites) must move on
+  every frame. Count it: road RAM and the picture must change on (nearly)
+  every frame at speed.
+- The road is drawn through a four-buffer pipeline in `oroad.road_y` (what a
+  road tick computes is drawn three road ticks later). The updates keep
+  their own pipeline; the frames run another at the frame rate
+  (`outrun_hifps_road`, parked while an update runs and in save states).
+- Anything an update changes (coins, the timer toggle) must happen before
+  `Outrun_hifps_save()`, or the next frame's restore throws it away. Input
+  handled outside `Outrun_tick` runs after `Outrun_hifps_undo()`.
 - A predicted frame must not change the game: no scenery or traffic
   spawning, no sounds, no input, no palette or tilemap setup. Anything it
   writes must be in `outrun_hifps_state`, or be scratch that is filled before
@@ -94,8 +104,8 @@ for minutes, not seconds (the attract AI with "force AI" and Faster Car
 reaches every stage, the goal and the high score table):
 
 - At every rate above 60, the saved state at each update must equal Low (30).
-- At multiples of 30, update-frame pictures must be pixel-identical to Low
-  (30).
+- Coin taps shorter than an update, between updates, must count at every
+  rate.
 - Low (30), Original and Smooth (60) must match the previous build frame for
   frame, audio included.
 - Run UBSan and valgrind over the same play.

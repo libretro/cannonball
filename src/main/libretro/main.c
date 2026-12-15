@@ -1386,6 +1386,8 @@ void retro_run(void)
     {
         case STATE_GAME:
         {
+            /* Back to the last logic update before input changes the state */
+            Outrun_hifps_undo();
             if (cannonball_tick_frame)
             {
                 if (Input_has_pressed(&input, TIMER)) outrun.freeze_timer = !outrun.freeze_timer;
