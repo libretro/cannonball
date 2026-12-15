@@ -39,8 +39,8 @@ update per `config.fps`), so any rate works, including non-multiples of 30.
   (`outrun.predict_frame`): it starts again from the saved state and moves
   everything on once, by the time since the update (`Outrun_predict_share`,
   `Outrun_predict_speed`). Nothing may be shown later than Low (30) shows it,
-  and everything on screen (road, road stripes, hills, sprites) must move on
-  every frame. Count it: road RAM and the picture must change on (nearly)
+  and everything on screen (road, road stripes, hills, sprites, the distant
+  landscape tilemaps) must move on every frame. Count it: road RAM and the picture must change on (nearly)
   every frame at speed.
 - The road is drawn through a four-buffer pipeline in `oroad.road_y` (what a
   road tick computes is drawn three road ticks later). The updates keep

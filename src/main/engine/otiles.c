@@ -35,6 +35,10 @@ static void OTiles_update_bg_page_split(OTiles* self);
 
 OTiles otiles;
 
+/* Set when a call scrolled the tilemaps the usual way (not when a stage */
+/* is set up or another screen has placed them) */
+static bool otiles_scrolled = false;
+
 
 
 void OTiles_init(OTiles* self)
@@ -197,6 +201,50 @@ void OTiles_update_tilemaps(OTiles* self, int8_t p)
             OTiles_split_tilemaps(self);
             break;
     }
+}
+
+/* Frames predicted between logic updates above 60 fps. The update's */
+/* second v-blank left the next values in otiles; a v-blank writes them, */
+/* then scrolls one step on. Here the step is taken from the update's */
+/* values toward the predicted road, and the frame shows the share of */
+/* the two steps until the next update: the landscape moves on every */
+/* frame, never behind what the 30 fps mode shows. */
+void OTiles_update_tilemaps_predicted(OTiles* self, int8_t p)
+{
+    int32_t h0 = self->tilemap_h_scr;
+    int16_t y0 = oroad.horizon_y_bak;
+    bool    split;
+
+    otiles_scrolled = false;
+    OTiles_update_tilemaps(self, p);
+    if (otiles_scrolled)
+    {
+        int32_t d0;
+        split = (self->tilemap_ctrl & 3) == TILEMAP_SPLIT;
+        self->tilemap_h_scr = h0 + Outrun_predict_share(2 * (self->tilemap_h_scr - h0));
+        oroad.horizon_y_bak = (int16_t)(y0 + Outrun_predict_share(2 * (oroad.horizon_y_bak - y0)));
+        if (split)
+        {
+            OTiles_update_fg_page_split(self);
+            OTiles_update_bg_page_split(self);
+        }
+        else
+        {
+            OTiles_update_fg_page(self);
+            OTiles_update_bg_page(self);
+        }
+        /* V-Scroll from the horizon, as OTiles_v_scroll_tilemaps does */
+        d0 = 0x100 - oroad.horizon_y_bak - self->tilemap_v_off - self->vswap_off;
+        if (d0 < 0)
+        {
+            self->fg_psel = (self->fg_psel >> 8) | ((self->fg_psel & 0xFF) << 8);
+            self->bg_psel = (self->bg_psel >> 8) | ((self->bg_psel & 0xFF) << 8);
+        }
+        self->tilemap_v_scr = d0;
+        self->fg_v_scroll   = d0;
+        self->bg_v_scroll   = d0;
+    }
+    OTiles_write_tilemap_hw(self);
 }
 
 /* Clear various areas related to TILE RAM and init default values for start of level */
@@ -480,6 +528,7 @@ static void OTiles_scroll_tilemaps(OTiles* self)
         OTiles_clear_old_name_table(self);
 
     OTiles_h_scroll_tilemaps(self);        /* Set H-Scroll values for Tilemaps */
+    otiles_scrolled = true;
 
     /* Denote road not splitting (used by UpdateFGPage and UpdateBGPage)     */
     if (oinitengine.rd_split_state == SPLIT_NONE)
@@ -802,6 +851,7 @@ static void OTiles_split_tilemaps(OTiles* self)
     if (oinitengine.rd_split_state < 6)
     {
         OTiles_h_scroll_tilemaps(self);
+        otiles_scrolled = true;
         OTiles_update_fg_page_split(self);
         OTiles_update_bg_page_split(self);
         OTiles_v_scroll_tilemaps(self);

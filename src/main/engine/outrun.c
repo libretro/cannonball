@@ -506,9 +506,17 @@ void Outrun_tick(Outrun* self, bool tick_frame)
 /* Vertical Interrupt */
 void Outrun_vint(Outrun* self)
 {
-    OTiles_write_tilemap_hw(&otiles);
-    OSprites_update_sprites(&osprites);
-    OTiles_update_tilemaps(&otiles, self->cannonball_mode == MODE_ORIGINAL ? ostats.cur_stage : 0);
+    if (self->predict_frame)
+    {
+        OSprites_update_sprites(&osprites);
+        OTiles_update_tilemaps_predicted(&otiles, self->cannonball_mode == MODE_ORIGINAL ? ostats.cur_stage : 0);
+    }
+    else
+    {
+        OTiles_write_tilemap_hw(&otiles);
+        OSprites_update_sprites(&osprites);
+        OTiles_update_tilemaps(&otiles, self->cannonball_mode == MODE_ORIGINAL ? ostats.cur_stage : 0);
+    }
     /* Timers, palettes and the fine road position run on the logic updates; */
     /* predicted frames set the fine position before their road tick */
     if (!self->predict_frame)

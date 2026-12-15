@@ -68,6 +68,7 @@ void OTiles_setup_palette_hud(OTiles* self);
 void OTiles_reset_tiles_pal(OTiles* self);
 
 void OTiles_update_tilemaps(OTiles* self, int8_t);
+void OTiles_update_tilemaps_predicted(OTiles* self, int8_t);
 
 void OTiles_init_tilemap_palette(OTiles* self, uint16_t);
 
