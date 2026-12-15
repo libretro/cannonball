@@ -17,7 +17,6 @@
 #include "engine/audio/osoundint.h"
 #include <libretro.h>
 
-static void Audio_clear_buffers(Audio* self);
 static void Audio_pause_audio(Audio* self);
 static void Audio_resume_audio(Audio* self);
 
@@ -43,32 +42,15 @@ void Audio_start_audio(Audio* self)
         /* Start Audio */
         self->sound_enabled = true;
 
-        /* One frame of interleaved stereo samples is mixed and pushed to
-           the libretro frontend every retro_run; that is the only buffer
-           we need. */
-        { uint16_t buffer_size = (config.sound.rate / config.fps) * CHANNELS;
-        self->mix_buffer = (uint16_t*)malloc((buffer_size) * sizeof(uint16_t));
-
-        Audio_clear_buffers(self);
+        /* One frame is mixed in place into the PCM chip's buffer and handed
+           to the frontend from there: no buffer of our own. */
         Audio_clear_wav(self);
-     }}
-}static 
-
-void Audio_clear_buffers(Audio* self)
-{
-    { uint16_t buffer_size = (config.sound.rate / config.fps) * CHANNELS;
-    { int i; for (i = 0; i < buffer_size; i++)
-        self->mix_buffer[i] = 0; } }
+    }
 }
 
 void Audio_stop_audio(Audio* self)
 {
-    if (self->sound_enabled)
-    {
-        self->sound_enabled = false;
-
-        free(self->mix_buffer);
-    }
+    self->sound_enabled = false;
 }static 
 
 void Audio_pause_audio(Audio* self)
@@ -77,8 +59,6 @@ void Audio_pause_audio(Audio* self)
 
 void Audio_resume_audio(Audio* self)
 {
-    if (self->sound_enabled)
-        Audio_clear_buffers(self);
 }
 
 /* Called every frame to update the audio */
@@ -117,8 +97,8 @@ void Audio_tick(Audio* self)
         else if (mix_data < -32768)
             mix_data = -32768;
 
-        self->mix_buffer[i] =
-            (uint16_t)(int16_t)mix_data;
+        /* In place: the chips clear their buffers at the start of each update */
+        pcm_buffer[i] = (int16_t)mix_data;
 
         if (++self->wavfile.pos >= self->wavfile.length)
             self->wavfile.pos = 0;
@@ -130,7 +110,7 @@ void Audio_tick(Audio* self)
        generated" holds by construction: a deterministic, drift-free
        stream, one frame of latency, and no intermediate ring buffer. */
     audio_batch_cb(
-        (const int16_t*)self->mix_buffer,
+        pcm_buffer,
         samples_written / CHANNELS);
     } }
 

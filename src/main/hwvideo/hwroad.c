@@ -456,18 +456,19 @@ void HWRoad_render_background_hires(HWRoad* self, uint16_t* pixels)
                 break;
         }
 
-        /* fill the scanline with color */
+        /* fill the scanline and the extra hi-res line with color */
         if (color != -1) 
         {
-            uint16_t* pPixel = pixels + (y * config.s16_width);
+            uint16_t* pPixel  = pixels + (y * config.s16_width);
+            uint16_t* pPixel2 = pPixel + config.s16_width;
             color |= self->color_offset3;
             
             for (x = 0; x < config.s16_width; x++)
-                *(pPixel)++ = color;
+                *(pPixel2)++ = *(pPixel)++ = color;
         }
-
         /* Hi-Res Mode: Copy extra line of background */
-        memcpy(pixels + ((y+1) * config.s16_width), pixels + (y * config.s16_width), sizeof(uint16_t) * config.s16_width);
+        else
+            memcpy(pixels + ((y+1) * config.s16_width), pixels + (y * config.s16_width), sizeof(uint16_t) * config.s16_width);
     }
 }
 
