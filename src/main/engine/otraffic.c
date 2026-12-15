@@ -503,7 +503,14 @@ void OTraffic_update_props(OTraffic* self, oentry* sprite)
     }
 
     /* Calculate change in road y, so we can determine incline frame for traffic */
-    y = oroad.road_y[oroad.road_p0 - (0x10 / 2)] - oroad.road_y[oroad.road_p0];
+    /* The 68000 reads the word 0x10 bytes before the current road buffer. For */
+    /* the first buffer that is the end of road_unk, which precedes road_y in */
+    /* RAM: read it from there rather than outside the array. */
+    if (oroad.road_p0 >= (0x10 / 2))
+        y = oroad.road_y[oroad.road_p0 - (0x10 / 2)];
+    else
+        y = oroad.road_unk[ARRAY_LENGTH - (0x10 / 2) + oroad.road_p0];
+    y -= oroad.road_y[oroad.road_p0];
 
     /* 0 = No Incline, 10 = Flat Road/Incline */
     incline = (y < 0x12) ? 0x10 : 0;

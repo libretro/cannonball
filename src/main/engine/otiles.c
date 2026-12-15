@@ -533,18 +533,18 @@ static void OTiles_h_scroll_tilemaps(OTiles* self)
     /* Road Splitting */
     if (oinitengine.end_stage_props & BIT_0)
     {
-        int32_t tilemap_h_target;
+        uint32_t tilemap_h_target;
         /* Road position is used as an offset into the table. (Note it's reset at beginning of road split) */
         self->h_scroll_lookup = RomLoader_read16(&(roms.rom0), H_SCROLL_TABLE + ((oroad.road_pos >> 16) << 1));
         
-        tilemap_h_target = self->h_scroll_lookup << 5;
-        tilemap_h_target <<= 16;
-        { int32_t tilemap_x = tilemap_h_target - (self->tilemap_h_scr << 5);
+        /* 32-bit wraparound as on the 68000: done unsigned, as signed overflow is undefined in C */
+        tilemap_h_target = ((uint32_t)self->h_scroll_lookup << 5) << 16;
+        { int32_t tilemap_x = (int32_t)(tilemap_h_target - ((uint32_t)self->tilemap_h_scr << 5));
         if (tilemap_x != 0) 
         {
             tilemap_x >>= 8;
             if (tilemap_x == 0) 
-                self->tilemap_h_scr = (self->tilemap_h_scr & 0xFFFF) | (self->h_scroll_lookup << 16);
+                self->tilemap_h_scr = (int32_t)(((uint32_t)self->tilemap_h_scr & 0xFFFF) | ((uint32_t)self->h_scroll_lookup << 16));
             else
                 self->tilemap_h_scr += tilemap_x;
         }
@@ -561,14 +561,13 @@ static void OTiles_h_scroll_tilemaps(OTiles* self)
         if (oinitengine.rd_split_state != SPLIT_NONE && 
             oinitengine.rd_split_state <= 4) return;
 
-        { int32_t tilemap_h_target = (oroad.tilemap_h_target << 5) & 0xFFFF;
-        tilemap_h_target <<= 16;
-        { int32_t tilemap_x = tilemap_h_target - (self->tilemap_h_scr << 5);
+        { uint32_t tilemap_h_target = (((uint32_t)(uint16_t)oroad.tilemap_h_target << 5) & 0xFFFF) << 16;
+        { int32_t tilemap_x = (int32_t)(tilemap_h_target - ((uint32_t)self->tilemap_h_scr << 5));
         if (tilemap_x != 0) 
         {
             tilemap_x >>= 8;
             if (tilemap_x == 0) 
-                self->tilemap_h_scr = (self->tilemap_h_scr & 0xFFFF) | (oroad.tilemap_h_target << 16);
+                self->tilemap_h_scr = (int32_t)(((uint32_t)self->tilemap_h_scr & 0xFFFF) | ((uint32_t)(uint16_t)oroad.tilemap_h_target << 16));
             else
                 self->tilemap_h_scr += tilemap_x;
         }   

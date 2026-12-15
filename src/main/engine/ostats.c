@@ -125,8 +125,11 @@ void OStats_convert_speed_score(OStats* self, uint16_t speed)
         0x1250,
     };
 
-    { uint16_t score = CONVERT[(speed >> 4)];
-    OStats_update_score(self, score);
+    /* Faster Car goes beyond the stock top speed: score it at the top rate */
+    { uint16_t index = speed >> 4;
+    if (index >= sizeof(CONVERT) / sizeof(CONVERT[0]))
+        index = sizeof(CONVERT) / sizeof(CONVERT[0]) - 1;
+    OStats_update_score(self, CONVERT[index]);
  }}
 
 /* Update In-Game Score. Adds Value To Overall Score. */
