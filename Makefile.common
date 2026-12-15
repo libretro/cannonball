@@ -74,6 +74,8 @@ SOURCES_C += \
 	       $(LIBRETRO_COMM_DIR)/streams/file_stream.c \
 	       $(LIBRETRO_COMM_DIR)/streams/file_stream_transforms.c \
 	       $(LIBRETRO_COMM_DIR)/string/stdstring.c \
+	       $(LIBRETRO_COMM_DIR)/string/rstrtod.c \
+	       $(LIBRETRO_COMM_DIR)/features/features_cpu.c \
 	       $(LIBRETRO_COMM_DIR)/time/rtime.c
 endif
 
