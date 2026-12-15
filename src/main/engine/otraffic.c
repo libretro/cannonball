@@ -55,17 +55,17 @@ void OTraffic_init(OTraffic* self)
 void OTraffic_init_stage1_traffic(OTraffic* self)
 {
     const uint8_t flags = TRAFFIC_SPRITE | TRAFFIC_RHS | ENABLE;
+    oentry* t;
 
     { uint8_t i; for (i = SPRITE_TRAFF1; i <= SPRITE_TRAFF8; i++)
     {
         osprites.jump_table[i].traffic_speed_rem = 0;
         osprites.jump_table[i].traffic_lane_rem = 0;
-        osprites.jump_table[i].traffic_collision_latched = 0;
         osprites.jump_table[i].sprite_move_rem = 0;
         osprites.jump_table[i].traffic_z_rem = 0;
     } }
 
-    oentry* t = &osprites.jump_table[SPRITE_TRAFF1];
+    t = &osprites.jump_table[SPRITE_TRAFF1];
     t->function_holder = TRAFFIC_INIT;
     t->control        |= flags;
     t->draw_props     |= ANCHOR_BOTTOM;
@@ -261,7 +261,6 @@ void OTraffic_spawn_car(OTraffic* self, oentry* sprite)
     sprite->traffic_speed = self->traffic_speed_avg;
     sprite->traffic_speed_rem = 0;
     sprite->traffic_lane_rem = 0;
-    sprite->traffic_collision_latched = false;
     sprite->sprite_move_rem = 0;
     sprite->traffic_z_rem = 0;
 
@@ -278,20 +277,21 @@ void OTraffic_spawn_car(OTraffic* self, oentry* sprite)
 /* Source: 0x4DAA */static 
 void OTraffic_tick_spawned_sprite(OTraffic* self, oentry* sprite)
 {
-    /* Road-side changes are discrete and must retain their 30 Hz cadence.
-     * In particular, traffic_split toggles the side bit rather than setting it. */
+    /* Side changes and collisions stay at the 30 Hz logic rate: the side
+     * bit is toggled, and a hit adds skid and sets the car speed. */
     if (outrun.tick_frame)
     {
         if (self->bonus_lhs)
             sprite->control |= TRAFFIC_RHS;
         else if (self->traffic_split)
             sprite->control ^= TRAFFIC_RHS;
+
+        /* Check for collision with player's car */
+        OTraffic_check_collision(self, sprite);
     }
 
     if (outrun.tick_frame || config.fps > 60)
     {
-        /* Check for collision with player's car */
-        OTraffic_check_collision(self, sprite);
 
         /* Denote collisions for new attract mode */
         if (config.engine.new_attract)
@@ -815,7 +815,7 @@ void OTraffic_check_collision(OTraffic* self, oentry* sprite)
     int16_t d0 = 0;
 
     /* Check for collision */
-    if (!sprite->traffic_collision_latched && sprite->z >> 16 >= 0x1D8)
+    if (sprite->z >> 16 >= 0x1D8)
     {
         int16_t w  = (sprite->width >> 1) + (sprite->width >> 3) + (sprite->width >> 4);
         int16_t x1 = sprite->x - w; /* d2 */
@@ -824,7 +824,6 @@ void OTraffic_check_collision(OTraffic* self, oentry* sprite)
         /* Check traffic is directly in front of player's car */
         if (x1 < 0 && x2 > 0)
         {
-            sprite->traffic_collision_latched = true;
             /* Set collision settings from property table */
             self->collision_mask = RomLoader_read8(roms.rom0p, outrun.adr.traffic_props + sprite->type + 5);
             d0 = (sprite->x < 0) ? -SKID_RESET : SKID_RESET;
