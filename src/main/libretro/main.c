@@ -1280,10 +1280,11 @@ static void process_events(void)
       ret = input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_MASK);
    else
    {
-      for (i = 0; i < (RETRO_DEVICE_ID_JOYPAD_R+1); i++)
+      /* Same layout as the bitmask: one bit per libretro button id */
+      for (i = 0; i < (sizeof(binds) / sizeof(binds[0])); i++)
       {
          if (input_state_cb(0, RETRO_DEVICE_JOYPAD, 0, binds[i].joy_id))
-            ret |= (1 << i);
+            ret |= (1 << binds[i].joy_id);
       }
    }
 
