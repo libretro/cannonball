@@ -12,7 +12,10 @@
 #include "main.h"
 #include "video.h"
 #include "trackloader.h"
+#include "roms.h"
 #include "frontend/config.h"
+#include "frontend/menu.h"
+#include "frontend/ttrial.h"
 #include "hwvideo/hwtiles.h"
 #include "hwvideo/hwsprites.h"
 #include "hwvideo/hwroad.h"
@@ -47,7 +50,7 @@
 #include "libretro/savestate.h"
 
 #define SAVESTATE_MAGIC   0x53534243 /* "CBSS" */
-#define SAVESTATE_VERSION 1
+#define SAVESTATE_VERSION 2 /* 1: no session section, saved in game only */
 
 enum { SAVESTATE_SIZE, SAVESTATE_SAVE, SAVESTATE_LOAD };
 
@@ -58,6 +61,7 @@ typedef struct savestate_io
     size_t   pos;
     int      mode;
     bool     ok;
+    uint32_t version;    /* of the state being sized or loaded */
     uint8_t  has_update; /* a logic update has run (for prediction above 60 fps) */
 } savestate_io;
 
@@ -244,7 +248,23 @@ static void savestate_engine(savestate_io* io)
     savestate_anim(io, &oanimseq.anim_obj7);
     savestate_anim(io, &oanimseq.anim_obj8);
 
-    savestate_bytes(io, &ocrash, sizeof(ocrash));
+    /* The passenger routines are code: saved as numbers. Version 1 saved */
+    /* the addresses, so its loads keep this session's routines. */
+    {
+        void (*pass1)(struct OCrash*, oentry*) = ocrash.function_pass1;
+        void (*pass2)(struct OCrash*, oentry*) = ocrash.function_pass2;
+        uint8_t ids = OCrash_pass_functions_get(&ocrash);
+        savestate_bytes(io, &ocrash, sizeof(ocrash));
+        ocrash.function_pass1 = pass1;
+        ocrash.function_pass2 = pass2;
+        if (io->version >= 2)
+        {
+            savestate_bytes(io, &ids, sizeof(ids));
+            if (io->mode == SAVESTATE_LOAD && io->ok &&
+                !OCrash_pass_functions_set(&ocrash, ids))
+                io->ok = false;
+        }
+    }
     savestate_entry(io, &ocrash.spr_ferrari);
     savestate_entry(io, &ocrash.spr_shadow);
     savestate_entry(io, &ocrash.spr_pass1);
@@ -388,17 +408,117 @@ static void savestate_audio(savestate_io* io)
         cannonball_audio.wavfile.pos = 0;
 }
 
+/* The menu, its time trial screen and the course the session has selected */
+static const char** savestate_menu_list(uint8_t index)
+{
+    switch (index)
+    {
+        case 0:  return menu->menu_main;
+        case 1:  return menu->menu_gamemodes;
+        case 2:  return menu->menu_cont;
+        case 3:  return menu->menu_timetrial;
+        case 4:  return menu->menu_about;
+        case 5:  return menu->menu_settings;
+        case 6:  return menu->menu_video;
+        case 7:  return menu->menu_sound;
+        case 8:  return menu->menu_controls;
+        case 9:  return menu->menu_engine;
+        case 10: return menu->menu_enhancements;
+        case 11: return menu->menu_handling;
+        case 12: return menu->menu_musictest;
+        case 13: return menu->text_redefine;
+    }
+    return NULL;
+}
+
+#define SAVESTATE_MENU_LISTS 14
+
+static void savestate_menu(savestate_io* io)
+{
+    uint8_t list = 0xFF;
+    uint8_t i;
+
+    if (io->mode == SAVESTATE_SAVE)
+        for (i = 0; i < SAVESTATE_MENU_LISTS; i++)
+            if (menu->menu_selected == savestate_menu_list(i))
+                list = i;
+    savestate_bytes(io, &list, sizeof(list));
+    if (io->mode == SAVESTATE_LOAD)
+    {
+        if (list == 0xFF)
+            menu->menu_selected = NULL;
+        else if (list < SAVESTATE_MENU_LISTS)
+            menu->menu_selected = savestate_menu_list(list);
+        else
+            io->ok = false;
+    }
+    savestate_bytes(io, &menu->state, sizeof(menu->state));
+    savestate_bytes(io, &menu->redef_state, sizeof(menu->redef_state));
+    savestate_bytes(io, &menu->frame, sizeof(menu->frame));
+    savestate_bytes(io, &menu->horizon_scroll_rem, sizeof(menu->horizon_scroll_rem));
+    savestate_bytes(io, &menu->road_scroll_rem, sizeof(menu->road_scroll_rem));
+    savestate_bytes(io, &menu->message_counter, sizeof(menu->message_counter));
+    savestate_bytes(io, menu->msg, sizeof(menu->msg));
+    savestate_bytes(io, &menu->cursor, sizeof(menu->cursor));
+    savestate_bytes(io, &menu->is_text_menu, sizeof(menu->is_text_menu));
+    savestate_bytes(io, &menu->menu_selected_num, sizeof(menu->menu_selected_num));
+    savestate_bytes(io, menu->menu_text, sizeof(menu->menu_text));
+    savestate_bytes(io, &menu->ttrial->state, sizeof(menu->ttrial->state));
+    savestate_bytes(io, &menu->ttrial->level_selected, sizeof(menu->ttrial->level_selected));
+    savestate_bytes(io, menu->ttrial->best_converted, sizeof(menu->ttrial->best_converted));
+}
+
+/* Which state machine step runs next, and the course (Japanese or not, */
+/* prototype stage 1 or not) whose ROMs and tracks this session has */
+/* selected. A state saved on another course selects that one first, as */
+/* the menu and the game do, so the walk below finds its tracks. */
+static void savestate_session(savestate_io* io)
+{
+    uint8_t s[4];
+
+    s[0] = (uint8_t)cannonball_state;
+    s[1] = pause_engine ? 1 : 0;
+    s[2] = roms.rom0p == &roms.j_rom0 ? 1 : 0;
+    s[3] = trackloader.stage_data ? trackloader.stage_data[0] : 0;
+    savestate_bytes(io, s, sizeof(s));
+    if (io->mode != SAVESTATE_LOAD || !io->ok)
+        return;
+
+    if (s[0] != STATE_INIT_MENU && s[0] != STATE_MENU &&
+        s[0] != STATE_INIT_GAME && s[0] != STATE_GAME)
+    {
+        io->ok = false;
+        return;
+    }
+    /* No course yet: loaded straight after the content, before a frame */
+    if (!trackloader.stage_data ||
+        s[2] != (roms.rom0p == &roms.j_rom0 ? 1 : 0) ||
+        s[3] != trackloader.stage_data[0])
+    {
+        if (s[2] && roms.jap_rom_status != 0 && !Roms_load_japanese_roms(&roms))
+        {
+            io->ok = false;
+            return;
+        }
+        Outrun_select_course(&outrun, s[2] != 0, s[3] == 0x3A);
+    }
+    cannonball_state = s[0];
+    pause_engine     = s[1] != 0;
+}
+
 static bool savestate_walk(savestate_io* io)
 {
     uint32_t magic   = SAVESTATE_MAGIC;
-    uint32_t version = SAVESTATE_VERSION;
+    uint32_t version = io->version;
 
     savestate_u32(io, &magic);
     savestate_u32(io, &version);
     if (io->mode == SAVESTATE_LOAD &&
-        (magic != SAVESTATE_MAGIC || version != SAVESTATE_VERSION))
+        (magic != SAVESTATE_MAGIC || version != io->version))
         return false;
     savestate_bytes(io, &io->has_update, sizeof(io->has_update));
+    if (io->version >= 2)
+        savestate_session(io);
 
     {
         int32_t acc = cannonball_tick_acc;
@@ -424,49 +544,81 @@ static bool savestate_walk(savestate_io* io)
     savestate_engine(io);
     savestate_video(io);
     savestate_audio(io);
+    if (io->version >= 2)
+        savestate_menu(io);
     return io->ok;
 }
 
-size_t savestate_size(void)
+static size_t savestate_size_version(uint32_t version)
 {
     savestate_io io;
-    io.data = NULL;
-    io.size = 0;
-    io.pos  = 0;
-    io.mode = SAVESTATE_SIZE;
-    io.ok   = true;
+    io.data    = NULL;
+    io.size    = 0;
+    io.pos     = 0;
+    io.mode    = SAVESTATE_SIZE;
+    io.ok      = true;
+    io.version = version;
     io.has_update = 0;
     savestate_walk(&io);
     return io.pos;
 }
 
+size_t savestate_size(void)
+{
+    return savestate_size_version(SAVESTATE_VERSION);
+}
+
+/* Saves in any state the machine settles in between frames, so states */
+/* (and run-ahead, rewind, netplay) also work in the menu */
 bool savestate_save(void* data, size_t size)
 {
     savestate_io io;
-    if (cannonball_state != STATE_GAME || !data || size < savestate_size())
+    if (cannonball_state == STATE_BOOT || cannonball_state == STATE_QUIT ||
+        !data || size < savestate_size())
         return false;
     /* Save the last logic update, not a frame predicted after it */
-    io.has_update = Outrun_hifps_state_settle() ? 1 : 0;
-    io.data = (uint8_t*)data;
-    io.size = size;
-    io.pos  = 0;
-    io.mode = SAVESTATE_SAVE;
-    io.ok   = true;
+    io.has_update = 0;
+    if (cannonball_state == STATE_GAME)
+        io.has_update = Outrun_hifps_state_settle() ? 1 : 0;
+    io.data    = (uint8_t*)data;
+    io.size    = size;
+    io.pos     = 0;
+    io.mode    = SAVESTATE_SAVE;
+    io.ok      = true;
+    io.version = SAVESTATE_VERSION;
     return savestate_walk(&io);
 }
 
+/* Loads in any state, also straight after the content loads (a frontend */
+/* restoring a state at start, or a second instance for run-ahead) */
 bool savestate_load(const void* data, size_t size)
 {
     savestate_io io;
-    /* Reject a state of another size before anything is overwritten */
-    if (cannonball_state != STATE_GAME || !data || size != savestate_size())
+    uint32_t     header[2];
+
+    if (cannonball_state == STATE_BOOT || cannonball_state == STATE_QUIT ||
+        !data || size < sizeof(header))
         return false;
-    io.data = (uint8_t*)data;
-    io.size = size;
-    io.pos  = 0;
-    io.mode = SAVESTATE_LOAD;
-    io.ok   = true;
+    memcpy(header, data, sizeof(header));
+    if (header[0] != SAVESTATE_MAGIC || header[1] < 1 ||
+        header[1] > SAVESTATE_VERSION)
+        return false;
+    /* Version 1 was saved in game only, on the course the game selects */
+    if (header[1] == 1 && cannonball_state != STATE_GAME)
+        return false;
+    /* Reject a state of another size before anything is overwritten */
+    if (size != savestate_size_version(header[1]))
+        return false;
+    io.data    = (uint8_t*)data;
+    io.size    = size;
+    io.pos     = 0;
+    io.mode    = SAVESTATE_LOAD;
+    io.ok      = true;
+    io.version = header[1];
     io.has_update = 0;
+    /* Loaded before this session started a game: set that up first */
+    if (!cannonball_init_game_once())
+        return false;
     if (!savestate_walk(&io))
         return false;
     Outrun_hifps_state_loaded(io.has_update != 0);

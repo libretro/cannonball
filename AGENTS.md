@@ -49,10 +49,16 @@ update per `config.fps`), so any rate works, including non-multiples of 30.
 
 `src/main/libretro/savestate.c` walks the machine state once for size, save
 and load: game RAM, video RAM and the sound chips, not data decoded from the
-ROMs. Pointers are stored as indices so a state loads in another session.
+ROMs. Pointers, function pointers included, are stored as indices so a state
+loads in another session, process or library copy. States save and load in
+the menu and in game, and load straight after the content loads, before any
+frame: run-ahead's second instance and a frontend's load at start do that.
 Saving above 60 fps stores the last logic update, not a prediction. Test a
-change by saving in one process and loading in a fresh one, and by saving and
-loading every frame: the run must not change.
+change by saving in one process and loading in a fresh one (also straight
+after the content loads, and in the menu), and by saving and loading every
+frame: the run must not change. In RetroArch, run-ahead with and without the
+second instance must show the frame the plain run shows that many frames
+later.
 
 ## Arcade behaviour
 

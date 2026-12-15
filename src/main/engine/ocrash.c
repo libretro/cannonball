@@ -74,6 +74,36 @@ void OCrash_init(OCrash* self, oentry* f, oentry* s, oentry* p1, oentry* p1s, oe
     self->function_pass2 = OCrash_do_crash_passengers;
 }
 
+static uint8_t OCrash_pass_function_id(void (*f)(struct OCrash*, oentry*))
+{
+    if (f == OCrash_do_crash_passengers) return 1;
+    if (f == OCrash_flip_start)          return 2;
+    return 0;
+}
+
+static bool OCrash_pass_function_from_id(uint8_t id, void (**f)(struct OCrash*, oentry*))
+{
+    switch (id)
+    {
+        case 0: *f = NULL;                       return true;
+        case 1: *f = OCrash_do_crash_passengers; return true;
+        case 2: *f = OCrash_flip_start;          return true;
+    }
+    return false;
+}
+
+uint8_t OCrash_pass_functions_get(const OCrash* self)
+{
+    return (uint8_t)(OCrash_pass_function_id(self->function_pass1) |
+                     (OCrash_pass_function_id(self->function_pass2) << 4));
+}
+
+bool OCrash_pass_functions_set(OCrash* self, uint8_t ids)
+{
+    return OCrash_pass_function_from_id(ids & 0x0F, &self->function_pass1) &&
+           OCrash_pass_function_from_id(ids >> 4,   &self->function_pass2);
+}
+
 bool OCrash_is_flip(OCrash* self)
 {
     return self->crash_counter && self->crash_type == CRASH_FLIP;

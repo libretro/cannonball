@@ -60,6 +60,7 @@ Menu* menu;
 bool pause_engine;
 
 static bool libretro_supports_bitmasks = false;
+static bool cannonball_game_inited     = false; /* a game was set up since the content loaded */
 
 static void config_init(void)
 {
@@ -1129,6 +1130,7 @@ bool retro_load_game_special(unsigned game_type,
 
 void retro_unload_game(void)
 {
+    cannonball_game_inited = false;
     Audio_stop_audio(&cannonball_audio);
     Input_close(&input);
     forcefeedback_close();
@@ -1328,6 +1330,23 @@ static void process_events(void)
    Input_handle_joy_axis(&input, analog_left_x, analog_r2, analog_l2);
 }
 
+/* Starts a game. The first one also sets up what the game uses in this */
+/* session (tracks, tables), which a save state loaded before it needs */
+bool cannonball_init_game(void)
+{
+    if (config.engine.jap && !Roms_load_japanese_roms(&roms))
+        return false;
+    pause_engine = false;
+    Outrun_init(&outrun);
+    cannonball_game_inited = true;
+    return true;
+}
+
+bool cannonball_init_game_once(void)
+{
+    return cannonball_game_inited || cannonball_init_game();
+}
+
 void retro_run(void)
 {
     bool updated = false;
@@ -1392,16 +1411,7 @@ void retro_run(void)
         break;
 
         case STATE_INIT_GAME:
-            if (config.engine.jap && !Roms_load_japanese_roms(&roms))
-            {
-                cannonball_state = STATE_QUIT;
-            }
-            else
-            {
-                pause_engine = false;
-                Outrun_init(&outrun);
-                cannonball_state = STATE_GAME;
-            }
+            cannonball_state = cannonball_init_game() ? STATE_GAME : STATE_QUIT;
             break;
 
         case STATE_MENU:

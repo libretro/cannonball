@@ -81,6 +81,10 @@ void OCrash_init(OCrash* self, oentry* f, oentry* s, oentry* p1, oentry* p1s, oe
 
 bool OCrash_is_flip(OCrash* self);
 
+/* For save states: the passenger routines as small numbers, both in one byte */
+uint8_t OCrash_pass_functions_get(const OCrash* self);
+bool OCrash_pass_functions_set(OCrash* self, uint8_t ids);
+
 void OCrash_enable(OCrash* self);
 
 void OCrash_clear_crash_state(OCrash* self);
