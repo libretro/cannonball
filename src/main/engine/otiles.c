@@ -169,6 +169,12 @@ void OTiles_update_tilemaps(OTiles* self, int8_t p)
 
     self->page = p;
 
+    /* Frames predicted between logic updates above 60 fps only scroll: */
+    /* clearing and setting up a stage's tilemap stays on the updates */
+    if (outrun.predict_frame &&
+        ((self->tilemap_ctrl & 3) == TILEMAP_CLEAR || (self->tilemap_ctrl & 3) == TILEMAP_INIT))
+        return;
+
     switch (self->tilemap_ctrl & 3)
     {
         /* Clear Tile Table 1 & Init Default Tilemap (Stage 1) */
@@ -423,8 +429,12 @@ static void OTiles_scroll_tilemaps(OTiles* self)
             return;
     }
 
+    /* Stage changes (palette fade setup, next tilemap) happen on logic */
+    /* updates only, not on frames predicted between them */
+    if (outrun.predict_frame)
+        ;
     /* Determine if we need to loop back to Stage 1 */
-    if (oinitengine.end_stage_props & BIT_3)
+    else if (oinitengine.end_stage_props & BIT_3)
     {
         oinitengine.end_stage_props &= ~BIT_3;
         OTiles_loop_to_stage1(self);

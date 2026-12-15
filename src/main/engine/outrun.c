@@ -8,6 +8,8 @@
 ***************************************************************************/
 
 #include <stdlib.h>
+#include <string.h>
+#include <stddef.h>
 #include "../setup.h"
 #include "main.h"
 #include "trackloader.h"
@@ -48,15 +50,15 @@ Outrun outrun;
 /* Above 60 fps the game logic runs exactly as in the 30 fps mode. The frames
  * in between draw a prediction, moving on from the last update at its current
  * speed, so nothing is shown later than the 30 fps mode shows it. The engine
- * state after each update is kept here. Every predicted frame starts from it
- * and moves everything on once, by the share of an update that has elapsed,
- * so each routine runs once per frame as in the Smooth 60 mode. */
+ * state after each update is kept here (not the palette: only updates change
+ * it). Every predicted frame starts from it and moves everything on once, by
+ * the share of an update that has elapsed, so each routine runs once per
+ * frame as in the Smooth 60 mode. */
 typedef struct outrun_hifps_state
 {
     Outrun      outrun;
     OSprites    osprites;
     ORoad       oroad;
-    OPalette    opalette;
     OAnimSeq    oanimseq;
     OAttractAI  oattractai;
     OBonus      obonus;
@@ -118,9 +120,9 @@ static void Outrun_hifps_save(void)
 {
     outrun_hifps_state* s = &outrun_hifps_saved;
     s->outrun      = outrun;
-    s->osprites    = osprites;
+    /* sprite_order2 (last) is scratch, filled before it is read */
+    memcpy(&s->osprites, &osprites, offsetof(OSprites, sprite_order2));
     s->oroad       = oroad;
-    s->opalette    = opalette;
     s->oanimseq    = oanimseq;
     s->oattractai  = oattractai;
     s->obonus      = obonus;
@@ -146,9 +148,8 @@ static void Outrun_hifps_restore(void)
 {
     const outrun_hifps_state* s = &outrun_hifps_saved;
     outrun      = s->outrun;
-    osprites    = s->osprites;
+    memcpy(&osprites, &s->osprites, offsetof(OSprites, sprite_order2));
     oroad       = s->oroad;
-    opalette    = s->opalette;
     oanimseq    = s->oanimseq;
     oattractai  = s->oattractai;
     obonus      = s->obonus;
