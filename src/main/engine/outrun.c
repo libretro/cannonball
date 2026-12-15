@@ -161,39 +161,29 @@ void Outrun_tick(Outrun* self, bool tick_frame)
     {
         if (tick_frame)
         {
-            self->road_car_x_prev = oroad.car_x_bak;
             Outrun_jump_table(self);
-            self->road_car_x_target = oroad.car_x_bak;
+            ORoad_tick(&oroad);
         }
-        {
-            int phase = cannonball_frame & 1;
-            if (phase == 0)
-                phase = 2;
-            oroad.car_x_bak = self->road_car_x_prev +
-                ((self->road_car_x_target - self->road_car_x_prev) * phase) / 2;
-        }
-        ORoad_tick(&oroad);
         Outrun_vint(self);
     }
     /* 60 FPS. Smooth Mode.  */
     /* Updates Game Logic 1/1 frames */
     /* Updates V-Blank 1/1 frames */
+    /* Above 60 FPS the game logic stays at 30 Hz; road position, road */
+    /* width and the road X offset are spread across the rendered frames. */
     else
     {
-        if (config.fps > 30 && tick_frame)
+        if (config.fps > 60 && tick_frame)
             self->road_car_x_prev = oroad.car_x_bak;
 
         Outrun_jump_table(self);
-        if (config.fps > 30)
+        if (config.fps > 60)
         {
             int frame_divisor = config.fps / 30;
             int phase = cannonball_frame % frame_divisor;
 
-            if (config.fps > 60)
-            {
-                OFerrari_update_road_pos_interpolated(&oferrari);
-                OInitEngine_update_road_data(&oinitengine);
-            }
+            OFerrari_update_road_pos_interpolated(&oferrari);
+            OInitEngine_update_road_data(&oinitengine);
 
             /* Keep collision/gameplay coordinates at their original cadence
              * while interpolating the visible road offset at the render rate. */
@@ -233,10 +223,10 @@ void Outrun_vint(Outrun* self)
         OInitEngine_set_granular_position(&oinitengine);
 
     /* Timer and palette routines retain their original 60 Hz cadence. */
-    if (outrun.vint_timer_fps != config.fps)
+    if (self->vint_timer_fps != config.fps)
     {
-        outrun.vint_timer_phase = 0;
-        outrun.vint_timer_fps = (uint16_t)config.fps;
+        self->vint_timer_phase = 0;
+        self->vint_timer_fps = (uint16_t)config.fps;
     }
     if (config.fps <= 60)
     {
@@ -244,15 +234,14 @@ void Outrun_vint(Outrun* self)
         OPalette_fade_palette(&opalette);
         OStats_do_timers(&ostats);
         if (self->cannonball_mode != MODE_TTRIAL) OHud_draw_timer1(&ohud, ostats.time_counter);
-        if (config.fps <= 60)
-            OInitEngine_set_granular_position(&oinitengine);
+        OInitEngine_set_granular_position(&oinitengine);
     }
     else
     {
-        outrun.vint_timer_phase += 60;
-        if (outrun.vint_timer_phase >= config.fps)
+        self->vint_timer_phase += 60;
+        if (self->vint_timer_phase >= config.fps)
         {
-            outrun.vint_timer_phase -= config.fps;
+            self->vint_timer_phase -= config.fps;
             OPalette_cycle_sky_palette(&opalette);
             OPalette_fade_palette(&opalette);
             OStats_do_timers(&ostats);
@@ -641,7 +630,7 @@ static void Outrun_main_switch(Outrun* self)
     }
 
     /* Keep the road-split and checkpoint state machine running at the
-     * original 30 Hz logic rate. In 120 Hz mode, road geometry itself is
+     * original 30 Hz logic rate. Above 60 FPS, road geometry itself is
      * updated separately from Outrun_tick(). */
     OInitEngine_update_road(&oinitengine);
     OInitEngine_update_engine(&oinitengine);
