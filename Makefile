@@ -577,10 +577,14 @@ CFLAGS += $(FLAGS)
 OBJOUT   = -o 
 LINKOUT  = -o 
 
+# Rebuild objects when a header they include changes (gcc/clang only)
+DEPFLAGS = -MMD -MP
+
 ifneq (,$(findstring msvc,$(platform)))
 	OBJOUT = -Fo
 	LINKOUT = -out:
 	LD = link.exe
+	DEPFLAGS =
 else
 	LD = $(CXX)
 endif
@@ -593,16 +597,16 @@ else
 endif
 
 $(CORE_DIR)/src/main/%.o: $(CORE_DIR)/src/main/%.c
-	$(CC) -c $(OBJOUT)$@ $< $(CPPFLAGS) $(CFLAGS) -std=gnu89 -D_ISOC99_SOURCE -Wno-format-truncation
+	$(CC) -c $(OBJOUT)$@ $< $(DEPFLAGS) $(CPPFLAGS) $(CFLAGS) -std=gnu89 -D_ISOC99_SOURCE -Wno-format-truncation
 
 %.o: %.cpp
-	$(CXX) -c $(OBJOUT)$@ $< $(CPPFLAGS) $(CXXFLAGS)
+	$(CXX) -c $(OBJOUT)$@ $< $(DEPFLAGS) $(CPPFLAGS) $(CXXFLAGS)
 
 %.o: %.c
-	$(CC) -c $(OBJOUT)$@ $< $(CPPFLAGS) $(CFLAGS)
+	$(CC) -c $(OBJOUT)$@ $< $(DEPFLAGS) $(CPPFLAGS) $(CFLAGS)
 
 clean:
-	rm -f $(TARGET) $(OBJECTS)
+	rm -f $(TARGET) $(OBJECTS) $(OBJECTS:.o=.d)
 
 install:
 	install -D -m 755 $(TARGET) $(DESTDIR)$(libdir)/$(LIBRETRO_INSTALL_DIR)/$(TARGET)
@@ -611,3 +615,5 @@ uninstall:
 	rm $(DESTDIR)$(libdir)/$(LIBRETRO_INSTALL_DIR)/$(TARGET)
 
 .PHONY: clean
+
+-include $(OBJECTS:.o=.d)
