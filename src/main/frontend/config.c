@@ -267,6 +267,7 @@ void Config_set_fps(Config* self, int fps)
         case 10: self->fps = 300; break;
         case 11: self->fps = 330; break;
         case 12: self->fps = 360; break;
+        case 13: self->fps = 440; break;
         default:
             self->video.fps = 2;
             self->fps = 60;

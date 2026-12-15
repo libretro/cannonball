@@ -431,9 +431,7 @@ static void Menu_tick_ui(Menu* self)
      }}
 
     /* Do Animations at 30 fps */
-    if (config.fps == 30
-        || (self->frame % (config.fps / 30) ==
-            (config.fps == 60 ? 0 : 1 % (config.fps / 30))))
+    if (cannonball_tick_frame)
     {
         OLogo_tick(&ologo);
         OSprites_sprite_copy(&osprites);
@@ -672,7 +670,7 @@ static void Menu_tick_menu(Menu* self)
             else if (SELECTED(ENTRY_FPS))
             {
                 int fps_prev = config.fps;
-                if (++config.video.fps > 12)
+                if (++config.video.fps > 13)
                 {
                     config.video.fps = 0;
                 }
@@ -970,6 +968,7 @@ void Menu_refresh_menu(Menu* self)
                 else if (config.video.fps == 10) s = "300 FPS";
                 else if (config.video.fps == 11) s = "330 FPS";
                 else if (config.video.fps == 12) s = "360 FPS";
+                else if (config.video.fps == 13) s = "440 FPS";
                 Menu_set_menu_text(self, ENTRY_FPS, s);
             }
             else if (SELECTED(ENTRY_SCANLINES))

@@ -1600,19 +1600,12 @@ static void OFerrari_update_road_pos(OFerrari* self)
 void OFerrari_update_road_pos_interpolated(OFerrari* self)
 {
     uint32_t car_inc;
-    uint32_t remainder;
 
     if (!self->car_ctrl_active)
         return;
 
-    {
-        uint32_t divisor = (uint32_t)(config.fps / 30);
-        uint32_t total = car_inc = OFerrari_get_road_pos_increment();
-        remainder = oinitengine.road_pos_rem + (total % divisor);
-        car_inc = total / divisor;
-        car_inc += remainder / divisor;
-        oinitengine.road_pos_rem = (uint8_t)(remainder % divisor);
-    }
+    car_inc = (uint32_t)Config_spread_30hz((int32_t)OFerrari_get_road_pos_increment(),
+            &oinitengine.road_pos_rem, config.fps);
 
     /* Faster Car can cross the goal's final road-position threshold between
      * 30 Hz logic updates. Clamp the render-rate movement at the same 0x191

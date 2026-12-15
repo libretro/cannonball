@@ -46,9 +46,9 @@ typedef struct OInitEngine
     int16_t road_width_next;
     int16_t road_width_adj;
     int16_t granular_rem;
-    uint32_t granular_rem_120;
-    uint8_t road_pos_rem;
-    int8_t road_width_rem;
+    uint32_t granular_rem_hifps;
+    int32_t road_pos_rem;
+    int32_t road_width_rem;
     uint16_t road_width_speed;
     uint16_t pos_fine_old;
     int16_t road_width_orig;

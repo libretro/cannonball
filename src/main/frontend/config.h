@@ -15,6 +15,7 @@ extern "C" {
 
 
 #include <boolean.h>
+#include <retro_inline.h>
 
 #include <stdint.h>
 
@@ -157,6 +158,17 @@ void Config_save_tiletrial_scores(Config* self);
 bool Config_clear_scores(Config* self);
 
 void Config_set_fps(Config* self, int fps);
+
+/* Spread a per-logic-update (30 Hz) quantity over the frames rendered at
+ * 'rate': returns this frame's share and carries the rest in *rem, which is
+ * kept scaled by 30. Works for rates that are not a multiple of 30. */
+static INLINE int32_t Config_spread_30hz(int32_t quantity, int32_t* rem, int rate)
+{
+    int64_t total = (int64_t)quantity * 30 + *rem;
+    int32_t step  = (int32_t)(total / rate);
+    *rem = (int32_t)(total - (int64_t)step * rate);
+    return step;
+}
 
 #ifdef __cplusplus
 }

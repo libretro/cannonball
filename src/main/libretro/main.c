@@ -45,6 +45,10 @@
 int    cannonball_state       = STATE_BOOT;
 int    cannonball_frame       = 0;
 bool   cannonball_tick_frame  = true;
+int    cannonball_tick_frames = 1;
+int    cannonball_tick_index  = 1;
+static int cannonball_tick_acc = 0; /* 30 per frame, one logic update per config.fps */
+static int cannonball_tick_fps = 0;
 int    cannonball_fps_counter = 0;
 
 Audio cannonball_audio;
@@ -396,6 +400,8 @@ static void update_variables(bool startup)
          newval = 11;
       else if (strcmp(var.value, "Ultra Smooth (360)") == 0)
          newval = 12;
+      else if (strcmp(var.value, "Ultra Smooth (440)") == 0)
+         newval = 13;
       else
          newval = 2;
 
@@ -1195,6 +1201,7 @@ void retro_reset(void)
     pause_engine = false;
     cannonball_frame = 0;
     cannonball_tick_frame = true;
+    cannonball_tick_fps = 0;
     cannonball_fps_counter = 0;
 
     forcefeedback_deactivate_rumble();
@@ -1326,14 +1333,24 @@ void retro_run(void)
     cannonball_frame++;
 
 
+    /* Run the original game-state machine at 30 Hz. Higher modes render
+     * extra frames between these updates; the accumulator also covers
+     * rates that are not a multiple of 30. A new rate ticks straight away. */
+    if (cannonball_tick_fps != config.fps)
     {
-        int frame_divisor = config.fps / 30;
-        if (frame_divisor < 1)
-            frame_divisor = 1;
-        /* Run the original game-state machine at 30 Hz. Higher modes render
-         * additional interpolated frames between these simulation updates. */
-        cannonball_tick_frame = (cannonball_frame % frame_divisor) == 1 % frame_divisor;
+        cannonball_tick_fps = config.fps;
+        cannonball_tick_acc = config.fps - 30;
     }
+    cannonball_tick_acc += 30;
+    cannonball_tick_frame = cannonball_tick_acc >= config.fps;
+    if (cannonball_tick_frame)
+    {
+        cannonball_tick_acc   -= config.fps;
+        cannonball_tick_index  = 1;
+        cannonball_tick_frames = (config.fps - cannonball_tick_acc + 29) / 30;
+    }
+    else
+        cannonball_tick_index++;
 
     process_events();
 

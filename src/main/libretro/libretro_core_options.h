@@ -144,6 +144,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
          { "Ultra Smooth (300)", NULL },
          { "Ultra Smooth (330)", NULL },
          { "Ultra Smooth (360)", NULL },
+         { "Ultra Smooth (440)", NULL },
          { NULL, NULL },
       },
 #ifdef LOW_FPS

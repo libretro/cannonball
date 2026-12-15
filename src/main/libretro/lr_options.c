@@ -72,6 +72,7 @@ static bool val_to_str_fps(int val, char *str, size_t len)
       case 10: strlcpy(str, "Ultra Smooth (300)", len); break;
       case 11: strlcpy(str, "Ultra Smooth (330)", len); break;
       case 12: strlcpy(str, "Ultra Smooth (360)", len); break;
+      case 13: strlcpy(str, "Ultra Smooth (440)", len); break;
       default: return false;
    }
 

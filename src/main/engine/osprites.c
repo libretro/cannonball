@@ -908,12 +908,8 @@ void OSprites_move_sprite(OSprites* self, oentry* sprite, uint8_t shift)
     uint32_t value = RomLoader_read32(&(roms.rom0), addr) >> shift;
 
     if (config.tick_fps > 30)
-    {
-        uint32_t divisor = (uint32_t)(config.tick_fps / 30);
-        uint32_t total = value + sprite->sprite_move_rem;
-        value = total / divisor;
-        sprite->sprite_move_rem = (uint8_t)(total % divisor);
-    }
+        value = (uint32_t)Config_spread_30hz((int32_t)value, &sprite->sprite_move_rem,
+                config.tick_fps);
 
     sprite->z += value;
 }

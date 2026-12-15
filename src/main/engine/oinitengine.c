@@ -89,7 +89,7 @@ void OInitEngine_init(OInitEngine* self, int8_t level)
     self->road_width_adj         = 0;
     self->change_width           = 0;
     self->granular_rem           = 0;
-    self->granular_rem_120       = 0;
+    self->granular_rem_hifps       = 0;
     self->road_pos_rem           = 0;
     self->road_width_rem         = 0;
     self->road_width_speed       = 0;
@@ -222,12 +222,7 @@ void OInitEngine_update_road_data(OInitEngine* self)
     {
         int32_t d0 = ((speed * self->road_width_adj) << 4);
         if (config.fps > 60)
-        {
-            int divisor = config.fps / 30;
-            int32_t adjusted = d0 + self->road_width_rem;
-            d0 = adjusted / divisor;
-            self->road_width_rem = (int8_t)(adjusted - d0 * divisor);
-        }
+            d0 = Config_spread_30hz(d0, &self->road_width_rem, config.fps);
         oroad.road_width += d0; /* add long here */
         if (d0 > 0)
         {    
@@ -928,9 +923,9 @@ void OInitEngine_set_granular_position(OInitEngine* self)
         /* Preserve the legacy 90-calls-per-second average while distributing
          * the scroll over every rendered frame at any supported high rate. */
         uint32_t divisor = (uint32_t)64 * (uint32_t)config.fps;
-        uint32_t result = (uint32_t)car_inc16 * 90 + self->granular_rem_120;
+        uint32_t result = (uint32_t)car_inc16 * 90 + self->granular_rem_hifps;
         uint32_t step = result / divisor;
-        self->granular_rem_120 = (uint16_t)(result - step * divisor);
+        self->granular_rem_hifps = result - step * divisor;
         oroad.pos_fine += step;
     }
     else

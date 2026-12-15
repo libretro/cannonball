@@ -158,9 +158,9 @@ typedef struct oentry
     int16_t pass_props;
 
     /* Fractional remainders for the above-60 FPS modes. */
-    int8_t traffic_speed_rem;
-    int8_t traffic_lane_rem;
-    uint8_t sprite_move_rem;
+    int32_t traffic_speed_rem;
+    int32_t traffic_lane_rem;
+    int32_t sprite_move_rem;
     int32_t traffic_z_rem;
 
 	/* Initalize to default values */

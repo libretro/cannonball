@@ -407,14 +407,8 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
             else if (speed < -2) speed = -2;
 
             if (config.fps > 60)
-            {
-                int divisor = config.fps / 30;
-                int16_t step;
-                sprite->traffic_speed_rem += (int8_t)speed;
-                step = sprite->traffic_speed_rem / divisor;
-                sprite->traffic_speed_rem -= (int8_t)(step * divisor);
-                sprite->traffic_speed += step;
-            }
+                sprite->traffic_speed += (int16_t)Config_spread_30hz(speed,
+                        &sprite->traffic_speed_rem, config.fps);
             else
                 sprite->traffic_speed += speed;
         }
@@ -429,14 +423,8 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
                 if ((sprite->traffic_proximity & BIT_0) == 0) /* Move Left if no traffic on LHS */
                 {
                     if (config.fps > 60)
-                    {
-                        int divisor = config.fps / 30;
-                        int step;
-                        sprite->traffic_lane_rem += 4;
-                        step = sprite->traffic_lane_rem / divisor;
-                        sprite->traffic_lane_rem -= (int8_t)(step * divisor);
-                        sprite->xw1 += step;
-                    }
+                        sprite->xw1 += (int16_t)Config_spread_30hz(4,
+                                &sprite->traffic_lane_rem, config.fps);
                     else
                         sprite->xw1 += 4;
                 }
@@ -446,14 +434,8 @@ void OTraffic_move_spawned_sprite(OTraffic* self, oentry* sprite)
                 if ((sprite->traffic_proximity & BIT_1) == 0) /* Move Right if no traffic on RHS */
                 {
                     if (config.fps > 60)
-                    {
-                        int divisor = config.fps / 30;
-                        int step;
-                        sprite->traffic_lane_rem -= 4;
-                        step = sprite->traffic_lane_rem / divisor;
-                        sprite->traffic_lane_rem -= (int8_t)(step * divisor);
-                        sprite->xw1 += step;
-                    }
+                        sprite->xw1 += (int16_t)Config_spread_30hz(-4,
+                                &sprite->traffic_lane_rem, config.fps);
                     else
                         sprite->xw1 -= 4;
                 }
@@ -473,12 +455,7 @@ void OTraffic_update_props(OTraffic* self, oentry* sprite)
     int32_t z_adjust = (((oinitengine.car_increment >> 16) - sprite->traffic_speed) * (sprite->z >> 16)) << 5;
 
     if (config.tick_fps > 30)
-    {
-        int divisor = config.tick_fps / 30;
-        int32_t total = z_adjust + sprite->traffic_z_rem;
-        z_adjust = total / divisor;
-        sprite->traffic_z_rem = total - z_adjust * divisor;
-    }
+        z_adjust = Config_spread_30hz(z_adjust, &sprite->traffic_z_rem, config.tick_fps);
 
     sprite->z += z_adjust;
     

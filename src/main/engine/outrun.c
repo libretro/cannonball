@@ -179,8 +179,8 @@ void Outrun_tick(Outrun* self, bool tick_frame)
         Outrun_jump_table(self);
         if (config.fps > 60)
         {
-            int frame_divisor = config.fps / 30;
-            int phase = cannonball_frame % frame_divisor;
+            int frame_divisor = cannonball_tick_frames;
+            int phase = cannonball_tick_index;
 
             OFerrari_update_road_pos_interpolated(&oferrari);
             OInitEngine_update_road_data(&oinitengine);
@@ -189,7 +189,7 @@ void Outrun_tick(Outrun* self, bool tick_frame)
              * while interpolating the visible road offset at the render rate. */
             if (tick_frame)
                 self->road_car_x_target = oroad.car_x_bak;
-            if (phase == 0)
+            if (phase > frame_divisor)
                 phase = frame_divisor;
             oroad.car_x_bak = self->road_car_x_prev +
                 ((self->road_car_x_target - self->road_car_x_prev) * phase) / frame_divisor;
